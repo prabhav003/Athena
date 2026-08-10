@@ -1,0 +1,38 @@
+1. NSE/BSE market data
+    yfinance
+
+2. Corporate actions
+    NSE corporate actions
+
+3. Company fundamentals + filings
+    screener.in
+
+4. Financial news
+    moneycontrol, economictimesmarket, mint, businessstandards, cnbctv18, financialexpress, thehindubusinessline, reuters, googlenews
+
+5. RBI
+    DBIE, rbibulletin, 
+
+6. MoSPI macro data
+    mospi ,Open Government Data Platform India, World Bank India Data
+
+7. Government/SEBI events
+    Press Information Bureau, Union Budget of India, SEBI
+
+8. Earnings calls
+    Company Investor Relations website,MiMIC — Multi-Modal Indian Earnings Calls Dataset, NSE corporate filings, BSE corporate filings, Company IR, Screener
+
+9. Shareholding
+    ⁠NSE Shareholding Pattern, 
+
+10. Global market variables
+    Yahoo Finance / FRED, Cboe VIX, FRED
+
+
+
+DIVIDE THE DATA AS :
+    COMPANY DATA 
+    MARKET DATA
+    MACROECONOMIC DATA 
+        
+
