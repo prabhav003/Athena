@@ -1,7 +1,0 @@
-
-pandas
-numpy
-matplotlib
-yfinance
-sqlalchemy
-jupyter
