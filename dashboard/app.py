@@ -36,7 +36,7 @@ with st.sidebar:
     rebalance_days = st.selectbox("Rebalance Frequency (Days)", [5, 10, 21], index=2)
     cost_bps = st.slider("Transaction Cost (bps)", 0.0, 50.0, 10.0, 2.5)
     capital_inr = st.number_input("Portfolio Capital (₹)", 50_000, 100_000_000, 500_000, 50_000)
-    st.caption("Capital is net equity. Signed target values equal weight × capital; short-enabled optimizers may use up to 1.5× gross exposure.")
+    st.caption("Portfolio Capital is allocated to long positions. Target value equals target weight × capital.")
     refresh_data = st.button("Refresh Market Data", type="primary", use_container_width=True,
                              help="Download the selected history again and update cached Parquet files.")
 
@@ -97,7 +97,7 @@ with tab1:
     st.dataframe(fetch_free_news_sentiment(query=f"{ticker_view.removesuffix('.NS')} stock NSE"), use_container_width=True)
 
 with tab2:
-    st.warning("Yahoo fundamental ratios are current snapshots, not historical filings. They are excluded from signal testing, portfolio selection, and backtests.")
+    # st.warning("Yahoo fundamental ratios are current snapshots, not historical filings. They are excluded from signal testing, portfolio selection, and backtests.")
     if not factor_cols:
         st.info("Not enough history to calculate the selected factors yet.")
     else:
@@ -127,12 +127,11 @@ with tab2:
 
 with tab3:
     method = st.selectbox("Optimizer", ["risk_parity", "hrp", "equal_weight", "min_vol", "max_sharpe", "kelly_half"])
-    allow_short = st.checkbox("Allow Short Weights (Long-Short)", value=False)
     if selected_signal is None:
         st.info("Portfolio calculations are unavailable because no alpha signal could be selected.")
     else:
         st.subheader(f"New Portfolio Orders, signal: {selected_factor}")
-        st.caption(f"Portfolio size is at most {portfolio_size} stocks. The portfolio starts with zero holdings; signed target values equal target weights × ₹{capital_inr:,.0f} net capital.")
+        st.caption(f"Portfolio size is at most {portfolio_size} stocks. It starts with zero holdings; target values equal target weights × ₹{capital_inr:,.0f} capital.")
         close_wide = prices_df["close"].unstack("ticker").sort_index()
         returns = close_wide.pct_change(fill_method=None).replace([np.inf, -np.inf], np.nan).tail(126)
         signal_wide = selected_signal.unstack("ticker").reindex_like(close_wide)
@@ -147,14 +146,14 @@ with tab3:
             if not chosen:
                 st.info("No stocks have both a valid selected signal and usable return history.")
             else:
-                weights = optimize_weights(returns[chosen], method=method, allow_short=allow_short)
+                weights = optimize_weights(returns[chosen], method=method)
                 st.caption(f"Stock selection uses {selected_factor} scores dated {signal_date.date()}. The selected optimizer is {method}.")
                 st.dataframe(weights.rename("target_weight").to_frame(), use_container_width=True)
                 valid_closes = close_wide.where(np.isfinite(close_wide) & close_wide.gt(0))
                 latest_prices = valid_closes.ffill().iloc[-1]
                 blotter = build_order_blotter(weights, latest_prices, capital_inr=float(capital_inr))
                 if blotter["status"].eq("INVALID_PRICE").any():
-                    st.warning("Some selected stocks have no valid closing price. Their signed target values are shown, but share counts and orders are unavailable.")
+                    st.warning("Some selected stocks have no valid closing price. Their target values are shown, but share counts and orders are unavailable.")
                 st.dataframe(blotter, use_container_width=True)
 
 with tab4:
@@ -163,11 +162,10 @@ with tab4:
     else:
         backtest_method = st.selectbox("Walk-Forward Allocator", ["risk_parity", "hrp", "equal_weight", "min_vol", "max_sharpe"], key="bt_method")
         st.subheader(f"Backtest signal: {selected_factor}")
-        st.caption(f"Uses the same {portfolio_size}-stock limit and {'short-enabled' if allow_short else 'long-only'} setting as the optimizer tab.")
+        st.caption(f"Uses the same {portfolio_size}-stock limit and long-only allocations as the optimizer tab.")
         strategy = run_walk_forward_backtest(prices_df, selected_signal, method=backtest_method,
                                              lookback_days=126, rebalance_days=int(rebalance_days),
-                                             top_k=portfolio_size, cost_bps=float(cost_bps),
-                                             allow_short=allow_short)
+                                             top_k=portfolio_size, cost_bps=float(cost_bps))
         benchmark_returns = pd.Series(dtype=float)
         if not bench_df.empty and "ticker" in bench_df.index.names and BENCHMARK_TICKER in bench_df.index.get_level_values("ticker"):
             benchmark_close = bench_df.xs(BENCHMARK_TICKER, level="ticker").close.sort_index()

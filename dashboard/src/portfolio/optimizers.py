@@ -1,4 +1,4 @@
-"""Robust long-only and long-short portfolio allocation methods."""
+"""Long-only portfolio allocation methods."""
 
 import numpy as np
 import pandas as pd
@@ -21,38 +21,11 @@ def _covar_matrix(returns: pd.DataFrame) -> np.ndarray:
     return cov
 
 
-def _normalize_weights(weights: np.ndarray, allow_short: bool) -> np.ndarray:
+def _normalize_weights(weights: np.ndarray) -> np.ndarray:
     weights = np.nan_to_num(weights, nan=0.0, posinf=0.0, neginf=0.0)
-    if allow_short:
-        gross = np.abs(weights).sum()
-        return weights / gross if gross > 1e-12 else np.repeat(1.0 / len(weights), len(weights))
     weights = np.clip(weights, 0.0, None)
     total = weights.sum()
     return weights / total if total > 1e-12 else np.repeat(1.0 / len(weights), len(weights))
-
-
-def _normalize_net_weights(weights: np.ndarray, gross_limit: float = 1.5) -> np.ndarray:
-    """Normalize short-enabled weights to net exposure 1 and gross <= gross_limit."""
-    values = np.nan_to_num(np.asarray(weights, dtype=float), nan=0.0, posinf=0.0, neginf=0.0)
-    if values.size == 0:
-        return values
-    long_gross = float(np.clip(values, 0.0, None).sum())
-    short_gross = float(np.clip(-values, 0.0, None).sum())
-    net = long_gross - short_gross
-    if long_gross <= 1e-12 or net <= 1e-12:
-        return np.repeat(1.0 / len(values), len(values))
-    net_scaled = values / net
-    if np.abs(net_scaled).sum() <= gross_limit + 1e-12:
-        return net_scaled
-    # For net exposure 1, gross exposure G means short exposure (G - 1) / 2.
-    target_short = max((gross_limit - 1.0) / 2.0, 0.0)
-    target_long = 1.0 + target_short
-    long_weights = np.clip(values, 0.0, None)
-    short_weights = np.clip(-values, 0.0, None)
-    long_weights *= target_long / long_gross
-    if short_gross > 0:
-        short_weights *= target_short / short_gross
-    return long_weights - short_weights
 
 
 def _hrp(cov: np.ndarray, corr: np.ndarray) -> np.ndarray:
@@ -90,10 +63,9 @@ def _hrp(cov: np.ndarray, corr: np.ndarray) -> np.ndarray:
 
 
 def optimize_weights(
-    returns_df: pd.DataFrame, method: str = "risk_parity", allow_short: bool = False,
-    rf_annual: float = 0.06,
+    returns_df: pd.DataFrame, method: str = "risk_parity", rf_annual: float = 0.06,
 ) -> pd.Series:
-    """Compute normalized weights using equal, M-V, Kelly, IVP, or HRP methods."""
+    """Compute non-negative weights summing to one using a supported allocator."""
     clean = returns_df.replace([np.inf, -np.inf], np.nan).dropna(axis=1, how="all").fillna(0.0)
     cols = list(clean.columns)
     n = len(cols)
@@ -107,23 +79,8 @@ def optimize_weights(
         weights = equal
     elif method in {"min_vol", "max_sharpe"}:
         epsilon = 1e-12
-        if allow_short:
-            # Fix net investment at 100%; cap gross exposure using a differentiable
-            # approximation to the L1 norm, avoiding SLSQP's abs() kink at zero.
-            gross_limit = 1.5
-            smooth_epsilon = 1e-6
-            smooth_abs = lambda w: np.sqrt(w * w + smooth_epsilon * smooth_epsilon) - smooth_epsilon
-            constraints = [
-                {"type": "eq", "fun": lambda w: np.sum(w) - 1.0, "jac": lambda w: np.ones_like(w)},
-                {"type": "ineq", "fun": lambda w: gross_limit - np.sum(smooth_abs(w)),
-                 "jac": lambda w: -w / np.sqrt(w * w + smooth_epsilon * smooth_epsilon)},
-            ]
-            bounds = [(-1.0, 1.0)] * n
-            initial = equal
-        else:
-            constraints = [{"type": "eq", "fun": lambda w: np.sum(w) - 1.0, "jac": lambda w: np.ones_like(w)}]
-            bounds = [(0.0, 1.0)] * n
-            initial = equal
+        constraints = [{"type": "eq", "fun": lambda w: np.sum(w) - 1.0, "jac": lambda w: np.ones_like(w)}]
+        bounds = [(0.0, 1.0)] * n
 
         def variance(w: np.ndarray) -> float:
             return float(w @ cov @ w)
@@ -136,7 +93,7 @@ def optimize_weights(
             return -float((w @ mu - rf_daily) / volatility)
 
         objective = min_vol_objective if method == "min_vol" else max_sharpe_objective
-        result = minimize(objective, initial, method="SLSQP", bounds=bounds,
+        result = minimize(objective, equal, method="SLSQP", bounds=bounds,
                           constraints=constraints, options={"maxiter": 500, "ftol": 1e-10})
         weights = result.x if result.success and np.all(np.isfinite(result.x)) else equal
     elif method == "kelly_half":
@@ -144,7 +101,7 @@ def optimize_weights(
             raw = np.linalg.solve(cov, mu) * 0.5
         except np.linalg.LinAlgError:
             raw = np.linalg.pinv(cov) @ mu * 0.5
-        weights = _normalize_net_weights(raw) if allow_short else _normalize_weights(raw, False)
+        weights = _normalize_weights(raw)
     elif method == "risk_parity":
         inv_var = 1.0 / np.maximum(np.diag(cov), 1e-12)
         weights = inv_var / inv_var.sum()
@@ -155,9 +112,5 @@ def optimize_weights(
         weights = _hrp(cov, corr)
     else:
         raise ValueError(f"Unknown optimization method: {method}")
-    weights = np.asarray(weights, dtype=float)
-    if allow_short:
-        weights = _normalize_net_weights(weights)
-    else:
-        weights = _normalize_weights(weights, False)
+    weights = _normalize_weights(np.asarray(weights, dtype=float))
     return pd.Series(weights, index=cols, name="weight")
