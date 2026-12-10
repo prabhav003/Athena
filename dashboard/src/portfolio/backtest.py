@@ -4,6 +4,7 @@ import numpy as np
 import pandas as pd
 
 from src.portfolio.optimizers import optimize_weights
+from src.portfolio.selection import select_top_tickers
 
 
 def run_walk_forward_backtest(
@@ -28,10 +29,7 @@ def run_walk_forward_backtest(
         date = close.index[i]
         if (i - lookback_days) % rebalance_days == 0:
             signal_date = close.index[i - 1]
-            ranked = signal.loc[signal_date].dropna().sort_values(ascending=False)
-            selected = list(ranked.head(top_k).index)
-            if allow_short and len(ranked) >= 2 * top_k:
-                selected += list(ranked.tail(top_k).index)
+            selected = select_top_tickers(signal.loc[signal_date], top_k)
             if selected:
                 window = returns.iloc[i - lookback_days:i].reindex(columns=selected)
                 target = optimize_weights(window, method=method, allow_short=allow_short)

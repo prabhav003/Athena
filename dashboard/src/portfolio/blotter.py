@@ -1,33 +1,63 @@
-"""Convert target weights into INR share orders against current holdings."""
+"""Build first-allocation orders from signed target weights and closing prices."""
 
 import numpy as np
 import pandas as pd
 
 
+_COLUMNS = [
+    "ticker", "side", "target_weight", "price_inr", "signed_target_value_inr",
+    "target_exposure_inr", "target_shares", "action", "status",
+]
+
+
 def build_order_blotter(
-    target_weights: pd.Series, latest_prices: pd.Series, capital_inr: float = 500_000.0,
-    current_shares: pd.Series | None = None,
+    target_weights: pd.Series,
+    latest_prices: pd.Series,
+    capital_inr: float = 500_000.0,
 ) -> pd.DataFrame:
-    """Create target/current position and estimated trade value rows."""
-    columns = ["ticker", "weight", "ltp_inr", "target_value_inr", "current_value_inr",
-               "target_shares", "current_shares", "delta_shares", "est_trade_inr", "action"]
+    """Create opening orders assuming zero current holdings.
+
+    Portfolio capital is net equity. Signed target values equal weight times
+    capital, so they sum to net capital when weights sum to one. Negative
+    weights are short exposures; target_exposure_inr shows their absolute size.
+    Whole share counts preserve the sign of the target weight.
+    """
     if not np.isfinite(capital_inr) or capital_inr < 0:
         raise ValueError("capital_inr must be finite and non-negative")
-    current = current_shares.reindex(target_weights.index).fillna(0.0) if current_shares is not None else pd.Series(0.0, index=target_weights.index)
     rows = []
-    for ticker, weight in target_weights.items():
-        price = float(latest_prices.get(ticker, np.nan))
-        if not np.isfinite(price) or price <= 0 or not np.isfinite(weight):
+    for ticker, raw_weight in target_weights.items():
+        try:
+            weight = float(raw_weight)
+        except (TypeError, ValueError):
+            weight = np.nan
+        signed_value = weight * capital_inr if np.isfinite(weight) else np.nan
+        side = "LONG" if weight > 0 else "SHORT" if weight < 0 else "FLAT"
+        try:
+            raw_price = float(latest_prices.get(ticker, np.nan))
+        except (TypeError, ValueError):
+            raw_price = np.nan
+        valid_price = np.isfinite(raw_price) and raw_price > 0
+        if not np.isfinite(weight):
+            rows.append({"ticker": ticker, "side": "UNKNOWN", "target_weight": np.nan,
+                         "price_inr": raw_price if np.isfinite(raw_price) else np.nan,
+                         "signed_target_value_inr": np.nan, "target_exposure_inr": np.nan,
+                         "target_shares": pd.NA, "action": "UNAVAILABLE", "status": "INVALID_WEIGHT"})
             continue
-        target_value = float(weight) * capital_inr
-        target_shares = int(np.trunc(target_value / price))
-        held_shares = int(current.get(ticker, 0))
-        delta = target_shares - held_shares
-        rows.append({"ticker": ticker, "weight": float(weight), "ltp_inr": price,
-                     "target_value_inr": target_value, "current_value_inr": held_shares * price,
-                     "target_shares": target_shares, "current_shares": held_shares,
-                     "delta_shares": delta, "est_trade_inr": abs(delta) * price,
-                     "action": "BUY" if delta > 0 else "SELL" if delta < 0 else "HOLD"})
-    if not rows:
-        return pd.DataFrame(columns=columns)
-    return pd.DataFrame(rows, columns=columns).sort_values("est_trade_inr", ascending=False).reset_index(drop=True)
+        if not valid_price:
+            rows.append({"ticker": ticker, "side": side, "target_weight": weight,
+                         "price_inr": raw_price if np.isfinite(raw_price) else np.nan,
+                         "signed_target_value_inr": signed_value,
+                         "target_exposure_inr": abs(signed_value), "target_shares": pd.NA,
+                         "action": "UNAVAILABLE", "status": "INVALID_PRICE"})
+            continue
+        shares = int(np.trunc(signed_value / raw_price))
+        action = "BUY" if weight > 0 else "OPEN SHORT" if weight < 0 else "NO POSITION"
+        rows.append({"ticker": ticker, "side": side, "target_weight": weight,
+                     "price_inr": raw_price, "signed_target_value_inr": signed_value,
+                     "target_exposure_inr": abs(signed_value), "target_shares": shares,
+                     "action": action, "status": "READY"})
+    result = pd.DataFrame(rows, columns=_COLUMNS)
+    if result.empty:
+        return result
+    result["target_shares"] = result["target_shares"].astype("Int64")
+    return result.sort_values("target_exposure_inr", ascending=False, na_position="last").reset_index(drop=True)

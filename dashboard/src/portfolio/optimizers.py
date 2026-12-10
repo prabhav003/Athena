@@ -31,6 +31,30 @@ def _normalize_weights(weights: np.ndarray, allow_short: bool) -> np.ndarray:
     return weights / total if total > 1e-12 else np.repeat(1.0 / len(weights), len(weights))
 
 
+def _normalize_net_weights(weights: np.ndarray, gross_limit: float = 1.5) -> np.ndarray:
+    """Normalize short-enabled weights to net exposure 1 and gross <= gross_limit."""
+    values = np.nan_to_num(np.asarray(weights, dtype=float), nan=0.0, posinf=0.0, neginf=0.0)
+    if values.size == 0:
+        return values
+    long_gross = float(np.clip(values, 0.0, None).sum())
+    short_gross = float(np.clip(-values, 0.0, None).sum())
+    net = long_gross - short_gross
+    if long_gross <= 1e-12 or net <= 1e-12:
+        return np.repeat(1.0 / len(values), len(values))
+    net_scaled = values / net
+    if np.abs(net_scaled).sum() <= gross_limit + 1e-12:
+        return net_scaled
+    # For net exposure 1, gross exposure G means short exposure (G - 1) / 2.
+    target_short = max((gross_limit - 1.0) / 2.0, 0.0)
+    target_long = 1.0 + target_short
+    long_weights = np.clip(values, 0.0, None)
+    short_weights = np.clip(-values, 0.0, None)
+    long_weights *= target_long / long_gross
+    if short_gross > 0:
+        short_weights *= target_short / short_gross
+    return long_weights - short_weights
+
+
 def _hrp(cov: np.ndarray, corr: np.ndarray) -> np.ndarray:
     n = cov.shape[0]
     if n == 1:
@@ -87,11 +111,12 @@ def optimize_weights(
             # Fix net investment at 100%; cap gross exposure using a differentiable
             # approximation to the L1 norm, avoiding SLSQP's abs() kink at zero.
             gross_limit = 1.5
-            smooth_abs = lambda w: np.sqrt(w * w + epsilon * epsilon) - epsilon
+            smooth_epsilon = 1e-6
+            smooth_abs = lambda w: np.sqrt(w * w + smooth_epsilon * smooth_epsilon) - smooth_epsilon
             constraints = [
                 {"type": "eq", "fun": lambda w: np.sum(w) - 1.0, "jac": lambda w: np.ones_like(w)},
                 {"type": "ineq", "fun": lambda w: gross_limit - np.sum(smooth_abs(w)),
-                 "jac": lambda w: -w / np.sqrt(w * w + epsilon * epsilon)},
+                 "jac": lambda w: -w / np.sqrt(w * w + smooth_epsilon * smooth_epsilon)},
             ]
             bounds = [(-1.0, 1.0)] * n
             initial = equal
@@ -119,7 +144,7 @@ def optimize_weights(
             raw = np.linalg.solve(cov, mu) * 0.5
         except np.linalg.LinAlgError:
             raw = np.linalg.pinv(cov) @ mu * 0.5
-        weights = _normalize_weights(raw, allow_short)
+        weights = _normalize_net_weights(raw) if allow_short else _normalize_weights(raw, False)
     elif method == "risk_parity":
         inv_var = 1.0 / np.maximum(np.diag(cov), 1e-12)
         weights = inv_var / inv_var.sum()
@@ -131,11 +156,8 @@ def optimize_weights(
     else:
         raise ValueError(f"Unknown optimization method: {method}")
     weights = np.asarray(weights, dtype=float)
-    if allow_short and method in {"min_vol", "max_sharpe"}:
-        # Preserve net investment for SLSQP solutions, with gross constrained above.
-        net = weights.sum()
-        if abs(net) > 1e-12:
-            weights = weights / net
+    if allow_short:
+        weights = _normalize_net_weights(weights)
     else:
-        weights = _normalize_weights(weights, allow_short)
+        weights = _normalize_weights(weights, False)
     return pd.Series(weights, index=cols, name="weight")

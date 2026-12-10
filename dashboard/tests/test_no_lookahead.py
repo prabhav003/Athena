@@ -42,3 +42,4 @@ def test_slsqp_short_portfolios_remain_finite():
         weights = optimize_weights(returns, method=method, allow_short=True)
         assert np.all(np.isfinite(weights.to_numpy()))
         assert np.isclose(weights.sum(), 1.0, atol=1e-4)
+        assert np.abs(weights).sum() <= 1.5 + 1e-4
