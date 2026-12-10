@@ -1,0 +1,10 @@
+ML revolve around the automated detection of meaningful patterns in data.
+
+Arthur Samuelson (1959) : subfield of computer science that gives computers the ability to learn without being explicitly programmed. 
+
+Tom Mitchell (1998) : a computer program learns from experience with respect to a task and a performance measure of whether the performance of the task improves with experience
+
+The challenge – matching the algorithm to the task
+
+Framing the problem : from goals to metrics
+
