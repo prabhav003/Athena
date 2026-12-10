@@ -55,3 +55,4 @@ def denoise_wavelet(series: pd.Series, wavelet: str = "db6", threshold_scale: fl
     coeffs[1:] = [pywt.threshold(c, threshold, mode="soft") for c in coeffs[1:]]
     reconstructed = pywt.waverec(coeffs, wavelet=wavelet, mode="symmetric")[:len(values)]
     return pd.Series(reconstructed, index=valid.index).reindex(series.index)
+

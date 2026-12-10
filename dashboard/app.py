@@ -162,3 +162,4 @@ with tab4:
         st.line_chart(equity)
     else:
         st.info("The selected history is shorter than the backtest lookback; choose a longer history window.")
+

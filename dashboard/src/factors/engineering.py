@@ -52,3 +52,4 @@ def engineer_alpha_factors(prices_df: pd.DataFrame, fund_df: pd.DataFrame | None
     z_cols = [f"{c}_z" for c in signal_cols]
     factors["composite_alpha"] = factors[z_cols].mean(axis=1) if z_cols else np.nan
     return factors
+
