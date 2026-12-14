@@ -1,0 +1,45 @@
+1	Multi-Armed Bandit Problem
+2	Nash Equilibrium
+3	Epsilon-Greedy Algorithm
+4	Genetic Algorithm
+5	Upper Confidence Bound (UCB)
+6	Regret Theory: External, Internal and Swap Regret
+7	Q-Learning
+8	Thompson Sampling
+9	Fictitious Play
+10	Hedge Algorithm
+11	Particle Swarm Optimisation
+12	Markov Decision Processes and Bellman Equations
+13	Multiplicative Weights Update
+14	Best Response Dynamics
+15	SARSA
+16	Differential Evolution
+17	Regret Matching
+18	Monte Carlo Control
+19	Replicator Dynamics
+20	EXP3
+21	Follow the Regularised Leader (FTRL)
+22	Deep Q-Network (DQN)
+23	Kelly Criterion
+24	Counterfactual Regret Minimisation (CFR)
+25	Exponentially Weighted Average (EWA)
+26	REINFORCE Algorithm
+27	Risk Parity
+28	Expected SARSA
+29	Double Oracle Algorithm
+30	Online Gradient Descent
+31	Actor-Critic Algorithm
+32	Evolution Strategies
+33	CFR+
+34	Proximal Policy Optimisation (PPO)
+35	Black-Litterman Model
+36	WoLF-PHC
+37	Trust Region Policy Optimisation (TRPO)
+38	Covariance Matrix Adaptation Evolution Strategy (CMA-ES)
+39	Nash Q-Learning
+40	Soft Actor-Critic (SAC)
+41	Online Portfolio Selection
+42	Policy Space Response Oracles (PSRO)
+43	Neuroevolution
+44	Universal Portfolio Algorithm
+45	Exponentiated Gradient for Portfolio Allocation
