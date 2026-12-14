@@ -1,0 +1,135 @@
+download OHLCV
+
+nifty50
+
+We remove tickers that do not have at least 2 years of data:
+
+we only use equities with both price and sector information:
+
+prices['traded_value_inr'] = (
+    prices['close'] * prices['volume']
+)
+
+We will use a 21-day rolling average of the (adjusted) dollar volume traded to select the most liquid stocks for our model.
+
+we add the relative strength index (RSI)
+
+A quick evaluation shows that, for the 100 most-traded stocks, the mean and median 5-day forward returns are indeed decreasing in the RSI values, grouped to reflect the commonly 30/70 buy/sell thresholds
+
+we compute Bollinger Bands. The TA-Lib BBANDS function returns three values so that we set up a function that returns a DataFrame with the higher and lower bands for use
+
+We take the percentage difference between the stock price and the upper or lower Bollinger Band and take logs to compress the distribution. The goal is to reflect the current value, relative to the recent volatility trend
+
+we compute the average true range (ATR), which takes three inputs, namely, thehigh, low, and close prices. We standardize the result to make the metric more comparable across stocks
+
+we generate the moving average convergence/divergence (MACD) indicator
+
+To capture the price trend for various historical lags, we compute the corresponding returns and transform the result into the daily geometric mean
+
+We'll also winsorize the returns by clipping the values at the 0.01st and 99.99th percentile:
+
+Adding lagged returns:
+
+    To capture the price trend for various historical lags, we compute the corresponding
+    returns and transform the result into the daily geometric mean. We'll use lags for 1 day; 1
+    and 1 weeks; and 1, 2, and 3 months. We'll also winsorize the returns by clipping the values
+    at the 0.01st and 99.99th percentile:
+    q = 0.0001
+    lags = [1, 5, 10, 21, 42, 63]
+    for lag in lags:
+    prices[f'return_{lag}d'] = (prices.groupby(level='ticker').close
+    .pct_change(lag)
+    .pipe(lambda x: x.clip(lower=x.quantile(q),
+    upper=x.quantile(1 - q)
+    ))
+    .add(1)
+    .pow(1 / lag)
+    .sub(1)
+    )
+    We then shift the daily, (bi-)weekly, and monthly returns to use them as features for the
+    current observations. In other words, in addition to the latest returns for these periods,
+    we also use the prior five results. For example, we shift the weekly returns for the prior
+    5 weeks so that they align with the current observations and can be used to predict the
+    current forward return:
+    for t in [1, 2, 3, 4, 5]:
+    for lag in [1, 5, 10, 21]:
+    prices[f'return_{lag}d_lag{t}'] = (prices.groupby(level='ticker')
+    [f'return_{lag}d'].shift(t * lag))
+
+
+Generating target forward returns:
+
+    We will test predictions for various lookahead periods. The goal is to identify the holding
+    period that produces the best predictive accuracy, as measured by the information
+    coefficient (IC).
+    More specifically, we shift returns for time horizon t back by t days to use them as forward
+    returns. For instance, we shift the 5-day return from t0 to t5 back by 5 days so that this value
+    becomes the model target for t0. We can generate daily, (bi-)weekly, and monthly forward
+    returns as follows:
+    for t in [1, 5, 10, 21]:
+    prices[f'target_{t}d'] = prices.groupby(level='ticker')[f'return_{t}d'].
+    shift(-t)
+
+Dummy encoding of categorical variables:
+
+    To capture seasonal effects and changing market conditions, we create time indictor
+    variables for the year and month:
+    prices['year'] = prices.index.get_level_values('date').year
+    prices['month'] = prices.index.get_level_values('date').month
+    Then, we combine our price data with the sector information and create dummy variables
+    for the time and sector categories:
+    prices = prices.join(stocks[['sector']])
+    prices = pd.get_dummies(prices,
+    columns=['year', 'month', 'sector'],
+    prefix=['year', 'month',
+    ''],
+    prefix_sep=['_', '_',
+    drop_first=True)
+
+
+OLS regression:
+
+    We can estimate a linear regression model using OLS with statsmodels, as demonstrated
+    previously. We select a forward return, for example, for a 5-day holding period, and fit the
+    model accordingly:
+    target = 'target_5d'
+    model = OLS(endog=y[target], exog=add_constant(X))
+    trained_model = model.fit()
+    trained_model.summary()
+    Diagnostic statistics
+    You can view the full summary output in the notebook. We will omit it here to save some
+    space, given the large number of features, and only display the diagnostic statistics:
+    =====================================================================
+    Omnibus: 33104.830 Durbin-Watson: 0.436
+    Prob(Omnibus): 0.000 Jarque-Bera (JB): 1211101.670
+    Skew: -0.780 Prob(JB): 0.00
+    Kurtosis: 19.205 Cond. No. 79.8
+    =====================================================================
+    The diagnostic statistics show a low p-value for the Jarque–Bera statistic, suggesting that
+    the residuals are not normally distributed: they exhibit negative skew and high kurtosis.
+    The left panel of Figure 7.5 plots the residual distribution versus the normal distribution
+    and highlights this shortcoming. In practice, this implies that the model is making more
+    large errors than "normal":
+    Figure 7.5: Residual distribution and autocorrelation plots
+    Furthermore, the Durbin–Watson statistic is low at 0.43 so that we comfortably reject the
+    null hypothesis of "no autocorrelation" at the 5 percent level. Hence, the residuals are likely
+    positively correlated. The right panel of the preceding figure plots the autocorrelation
+    coefficients for the first 10 lags, pointing to a significant positive correlation up to lag 4. This
+    result is due to the overlap in our outcomes: we are predicting 5-day returns for each day so
+    that outcomes for consecutive days contain four identical returns.
+    [ 204 ]
+    Chapter 7
+    If our goal were to understand which factors are significantly associated with forward
+    returns, we would need to rerun the regression using robust standard errors (a parameter
+    in statsmodels' .fit() method) or use a different method altogether, such as a panel model
+    that allows for more complex error covariance.
+
+
+Linear regression using scikit-learn:
+
+    MultipleTimeSeriesCV
+
+Ridge regression using scikit-learn:
+
+Lasso regression using sklearn:
+
