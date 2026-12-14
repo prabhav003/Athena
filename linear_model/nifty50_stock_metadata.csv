@@ -1,0 +1,45 @@
+ticker,company_name,industry,symbol,series,isin
+ADANIENT.NS,Adani Enterprises Ltd.,metals_&_mining,ADANIENT,EQ,INE423A01024
+ADANIPORTS.NS,Adani Ports and Special Economic Zone Ltd.,services,ADANIPORTS,EQ,INE742F01042
+APOLLOHOSP.NS,Apollo Hospitals Enterprise Ltd.,healthcare,APOLLOHOSP,EQ,INE437A01024
+ASIANPAINT.NS,Asian Paints Ltd.,consumer_durables,ASIANPAINT,EQ,INE021A01026
+AXISBANK.NS,Axis Bank Ltd.,financial_services,AXISBANK,EQ,INE238A01034
+BAJAJ-AUTO.NS,Bajaj Auto Ltd.,automobile_and_auto_components,BAJAJ-AUTO,EQ,INE917I01010
+BAJAJFINSV.NS,Bajaj Finserv Ltd.,financial_services,BAJAJFINSV,EQ,INE918I01026
+BAJFINANCE.NS,Bajaj Finance Ltd.,financial_services,BAJFINANCE,EQ,INE296A01032
+BEL.NS,Bharat Electronics Ltd.,capital_goods,BEL,EQ,INE263A01024
+BHARTIARTL.NS,Bharti Airtel Ltd.,telecommunication,BHARTIARTL,EQ,INE397D01024
+CIPLA.NS,Cipla Ltd.,healthcare,CIPLA,EQ,INE059A01026
+COALINDIA.NS,Coal India Ltd.,oil_gas_&_consumable_fuels,COALINDIA,EQ,INE522F01014
+DRREDDY.NS,Dr. Reddy's Laboratories Ltd.,healthcare,DRREDDY,EQ,INE089A01031
+EICHERMOT.NS,Eicher Motors Ltd.,automobile_and_auto_components,EICHERMOT,EQ,INE066A01021
+GRASIM.NS,Grasim Industries Ltd.,construction_materials,GRASIM,EQ,INE047A01021
+HCLTECH.NS,HCL Technologies Ltd.,information_technology,HCLTECH,EQ,INE860A01027
+HDFCBANK.NS,HDFC Bank Ltd.,financial_services,HDFCBANK,EQ,INE040A01034
+HINDALCO.NS,Hindalco Industries Ltd.,metals_&_mining,HINDALCO,EQ,INE038A01020
+HINDUNILVR.NS,Hindustan Unilever Ltd.,fast_moving_consumer_goods,HINDUNILVR,EQ,INE030A01027
+ICICIBANK.NS,ICICI Bank Ltd.,financial_services,ICICIBANK,EQ,INE090A01021
+INDIGO.NS,InterGlobe Aviation Ltd.,services,INDIGO,EQ,INE646L01027
+INFY.NS,Infosys Ltd.,information_technology,INFY,EQ,INE009A01021
+ITC.NS,ITC Ltd.,fast_moving_consumer_goods,ITC,EQ,INE154A01025
+JSWSTEEL.NS,JSW Steel Ltd.,metals_&_mining,JSWSTEEL,EQ,INE019A01038
+KOTAKBANK.NS,Kotak Mahindra Bank Ltd.,financial_services,KOTAKBANK,EQ,INE237A01036
+LT.NS,Larsen & Toubro Ltd.,construction,LT,EQ,INE018A01030
+M&M.NS,Mahindra & Mahindra Ltd.,automobile_and_auto_components,M&M,EQ,INE101A01026
+MARUTI.NS,Maruti Suzuki India Ltd.,automobile_and_auto_components,MARUTI,EQ,INE585B01010
+NESTLEIND.NS,Nestle India Ltd.,fast_moving_consumer_goods,NESTLEIND,EQ,INE239A01024
+NTPC.NS,NTPC Ltd.,power,NTPC,EQ,INE733E01010
+ONGC.NS,Oil & Natural Gas Corporation Ltd.,oil_gas_&_consumable_fuels,ONGC,EQ,INE213A01029
+POWERGRID.NS,Power Grid Corporation of India Ltd.,power,POWERGRID,EQ,INE752E01010
+RELIANCE.NS,Reliance Industries Ltd.,oil_gas_&_consumable_fuels,RELIANCE,EQ,INE002A01018
+SBIN.NS,State Bank of India,financial_services,SBIN,EQ,INE062A01020
+SHRIRAMFIN.NS,Shriram Finance Ltd.,financial_services,SHRIRAMFIN,EQ,INE721A01047
+SUNPHARMA.NS,Sun Pharmaceutical Industries Ltd.,healthcare,SUNPHARMA,EQ,INE044A01036
+TATACONSUM.NS,Tata Consumer Products Ltd.,fast_moving_consumer_goods,TATACONSUM,EQ,INE192A01025
+TATASTEEL.NS,Tata Steel Ltd.,metals_&_mining,TATASTEEL,EQ,INE081A01020
+TCS.NS,Tata Consultancy Services Ltd.,information_technology,TCS,EQ,INE467B01029
+TECHM.NS,Tech Mahindra Ltd.,information_technology,TECHM,EQ,INE669C01036
+TITAN.NS,Titan Company Ltd.,consumer_durables,TITAN,EQ,INE280A01028
+TMPV.NS,Tata Motors Passenger Vehicles Ltd.,automobile_and_auto_components,TMPV,EQ,INE155A01022
+TRENT.NS,Trent Ltd.,consumer_services,TRENT,EQ,INE849A01020
+ULTRACEMCO.NS,UltraTech Cement Ltd.,construction_materials,ULTRACEMCO,EQ,INE481G01011
