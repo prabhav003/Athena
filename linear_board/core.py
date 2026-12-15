@@ -118,15 +118,18 @@ def _wilder(values: pd.Series, n: int) -> pd.Series:
     return values.ewm(alpha=1 / n, adjust=False, min_periods=n).mean()
 
 
-def _winsorized_daily_return(close: pd.Series, lag: int) -> pd.Series:
+def _winsorized_daily_return(close: pd.Series, lag: int, winsorise=True) -> pd.Series:
     raw = close.pct_change(lag)
-    low = raw.expanding(min_periods=252).quantile(0.0001).shift(1)
-    high = raw.expanding(min_periods=252).quantile(0.9999).shift(1)
-    clipped = raw.clip(lower=low, upper=high)
+    if winsorise:
+        low = raw.expanding(min_periods=252).quantile(0.001).shift(1)
+        high = raw.expanding(min_periods=252).quantile(0.999).shift(1)
+        clipped = raw.clip(lower=low, upper=high)
+    else:
+        clipped = raw
     return (1 + clipped).pow(1 / lag) - 1
 
 
-def build_panel(raw: dict, industries: pd.Series, min_obs=504):
+def build_panel(raw: dict, industries: pd.Series, min_obs=504, winsorise=True):
     """Construct an adjusted-price feature panel and forward-return targets."""
     rows, dropped = [], {}
     industry_map = industries.to_dict()
@@ -158,7 +161,7 @@ def build_panel(raw: dict, industries: pd.Series, min_obs=504):
         ema26 = x["adj_close"].ewm(span=26, adjust=False).mean()
         x["macd"] = ema12 - ema26
         for lag in RETURN_LAGS:
-            x[f"return_{lag}d"] = _winsorized_daily_return(x["adj_close"], lag)
+            x[f"return_{lag}d"] = _winsorized_daily_return(x["adj_close"], lag, winsorise=winsorise)
         for lag in [1, 5, 10, 21]:
             for shift in range(1, 6):
                 x[f"return_{lag}d_lag{shift}"] = x[f"return_{lag}d"].shift(shift * lag)
@@ -167,6 +170,7 @@ def build_panel(raw: dict, industries: pd.Series, min_obs=504):
         x["tv21"] = x["traded_value"].rolling(21, min_periods=21).mean()
         for h in HORIZONS:
             x[f"target_{h}d"] = x[f"return_{h}d"].shift(-h)
+            x[f"fwd_{h}d"] = x["adj_close"].shift(-h) / x["adj_close"] - 1
         x["industry"] = industry_map.get(ticker, "unknown")
         x["year"], x["month"] = x.index.year, x.index.month
         x["ticker"] = ticker
@@ -211,12 +215,13 @@ def _make_model(model, ridge_alpha, lasso_alpha):
 
 def walk_forward(panel, feature_cols, model, h, window="expanding", rolling_days=252,
                  min_train_days=504, retrain_every=21, ridge_alpha=1.0,
-                 lasso_alpha=1e-4, autotune=False, progress_cb=None):
+                 lasso_alpha=1e-4, autotune=False, rank_features=False,
+                 winsorise=True, progress_cb=None):
     """Refit chronologically with an h-session embargo before each test block."""
     if int(min_train_days) < 126 or int(retrain_every) < 1:
         raise ValueError("Training window must be at least 126 days and retraining at least every day.")
     target = f"target_{h}d"
-    need = list(feature_cols) + [target, "liquid"]
+    need = list(feature_cols) + [target, f"fwd_{h}d", "liquid"]
     valid = panel.loc[panel["liquid"], need].replace([np.inf, -np.inf], np.nan).dropna(subset=list(feature_cols))
     dates = pd.DatetimeIndex(valid.index.get_level_values("date").unique()).sort_values()
     i0 = int(min_train_days) + int(h)
@@ -233,8 +238,11 @@ def walk_forward(panel, feature_cols, model, h, window="expanding", rolling_days
         train = train.dropna(subset=[target])
         if train.empty or train.index.get_level_values("date").nunique() < 2:
             continue
+        X_train_raw = train[feature_cols].astype(float)
+        if rank_features:
+            X_train_raw = X_train_raw.groupby(level="date").rank(pct=True) - 0.5
         scaler = StandardScaler()
-        X = scaler.fit_transform(train[feature_cols].astype(float))
+        X = scaler.fit_transform(X_train_raw)
         y = train[target].astype(float).to_numpy()
         alpha = ridge_alpha if str(model).lower() == "ridge" else lasso_alpha if str(model).lower() == "lasso" else np.nan
         if autotune and str(model).lower() in ("ridge", "lasso"):
@@ -245,9 +253,13 @@ def walk_forward(panel, feature_cols, model, h, window="expanding", rolling_days
             if len(fit_dates) >= 63 and len(validation_dates):
                 fit_rows = train.loc[train.index.get_level_values("date").isin(fit_dates)]
                 val_rows = train.loc[train.index.get_level_values("date").isin(validation_dates)]
-                cv_scaler = StandardScaler().fit(fit_rows[feature_cols].astype(float))
-                x_fit = cv_scaler.transform(fit_rows[feature_cols].astype(float))
-                x_val = cv_scaler.transform(val_rows[feature_cols].astype(float))
+                x_fit_raw, x_val_raw = fit_rows[feature_cols].astype(float), val_rows[feature_cols].astype(float)
+                if rank_features:
+                    x_fit_raw = x_fit_raw.groupby(level="date").rank(pct=True) - 0.5
+                    x_val_raw = x_val_raw.groupby(level="date").rank(pct=True) - 0.5
+                cv_scaler = StandardScaler().fit(x_fit_raw)
+                x_fit = cv_scaler.transform(x_fit_raw)
+                x_val = cv_scaler.transform(x_val_raw)
                 y_fit, y_val = fit_rows[target].astype(float).to_numpy(), val_rows[target].astype(float).to_numpy()
                 scores = []
                 for candidate in candidates:
@@ -280,11 +292,15 @@ def walk_forward(panel, feature_cols, model, h, window="expanding", rolling_days
             block = valid.loc[valid.index.get_level_values("date") == d]
             if block.empty:
                 continue
-            scaled = scaler.transform(block[feature_cols].astype(float))
+            X_test = block[feature_cols].astype(float)
+            if rank_features:
+                X_test = X_test.rank(pct=True) - 0.5
+            scaled = scaler.transform(X_test)
             predictions = estimator.predict(sm.add_constant(scaled, has_constant="add")) if str(model).lower() == "ols" else estimator.predict(scaled)
             for idx, pred in zip(block.index, predictions):
                 pred_rows.append({"date": idx[0], "ticker": idx[1], "pred": float(pred),
-                                  "actual": block.loc[idx, target], "model_date": dates[i]})
+                                  "actual": block.loc[idx, target],
+                                  "fwd_ret": block.loc[idx, f"fwd_{h}d"], "model_date": dates[i]})
         if progress_cb:
             progress_cb((bi + 1) / max(len(blocks), 1))
     if not pred_rows:
@@ -293,7 +309,8 @@ def walk_forward(panel, feature_cols, model, h, window="expanding", rolling_days
     return {"preds": preds, "coefs": pd.DataFrame(coef_rows), "retrains": pd.DataFrame(retrains),
             "params": {"model": model_name, "h": h, "window": window, "rolling_days": rolling_days,
                        "min_train_days": min_train_days, "retrain_every": retrain_every,
-                       "ridge_alpha": ridge_alpha, "lasso_alpha": lasso_alpha, "autotune": autotune},
+                       "ridge_alpha": ridge_alpha, "lasso_alpha": lasso_alpha, "autotune": autotune,
+                       "rank_features": rank_features, "winsorise": winsorise},
             "trained_at": pd.Timestamp.now().isoformat()}
 
 
@@ -310,12 +327,71 @@ def pred_metrics(preds, h):
         ic = ic.iloc[::h]
     err = p.actual - p.pred
     denom = ((p.actual - p.actual.mean()) ** 2).sum()
+    if "fwd_ret" in p and p.fwd_ret.notna().any():
+        pos, neg = p.loc[p.pred > 0, "fwd_ret"].dropna(), p.loc[p.pred < 0, "fwd_ret"].dropna()
+        spread_bps = (pos.mean() - neg.mean()) * 10000 if len(pos) and len(neg) else np.nan
+    else:
+        spread_bps = np.nan
     return {"n": len(p), "mean_ic": ic.mean(), "median_ic": ic.median(),
             "ic_ir": ic.mean() / ic.std() if ic.std() else np.nan,
             "ic_t": ic.mean() / (ic.std() / np.sqrt(len(ic))) if len(ic) > 1 and ic.std() else np.nan,
             "rmse": np.sqrt(np.mean(err ** 2)), "mae": np.mean(np.abs(err)),
             "r2": 1 - np.sum(err ** 2) / denom if denom else np.nan,
-            "directional_accuracy": (np.sign(p.pred) == np.sign(p.actual)).mean(), "ic_series": ic}
+            "directional_accuracy": (np.sign(p.pred) == np.sign(p.actual)).mean(),
+            "spread_bps": spread_bps, "ic_series": ic}
+
+
+def oos_monitor(preds, h):
+    """Per-date OOS prediction quality and the realized positive/negative spread."""
+    rows = []
+    for date, group in preds.groupby(level="date"):
+        g = group.dropna(subset=["actual", "pred"])
+        if g.empty:
+            rows.append({"date": date, "ic": np.nan, "rmse": np.nan, "mae": np.nan, "spread_bps": np.nan})
+            continue
+        pos = g.loc[g.pred > 0, "fwd_ret"].dropna() if "fwd_ret" in g else pd.Series(dtype=float)
+        neg = g.loc[g.pred < 0, "fwd_ret"].dropna() if "fwd_ret" in g else pd.Series(dtype=float)
+        rows.append({"date": date, "ic": g.pred.corr(g.actual, method="spearman"),
+                     "rmse": np.sqrt(np.mean((g.actual - g.pred) ** 2)),
+                     "mae": np.mean(np.abs(g.actual - g.pred)),
+                     "spread_bps": (pos.mean() - neg.mean()) * 10000 if len(pos) and len(neg) else np.nan})
+    return pd.DataFrame(rows).set_index("date").sort_index()
+
+
+def signal_decay(panel, preds, horizons=HORIZONS):
+    rows = []
+    for h in horizons:
+        fwd = f"fwd_{h}d"
+        if fwd not in panel:
+            continue
+        data = preds[["pred"]].join(panel[[fwd]], how="left").dropna()
+        if data.empty:
+            continue
+        ic = data.groupby(level="date").apply(lambda g: g.pred.corr(g[fwd], method="spearman"))
+        spread = data.groupby(level="date").apply(
+            lambda g: (g.loc[g.pred > 0, fwd].mean() - g.loc[g.pred < 0, fwd].mean()) * 10000
+            if (g.pred > 0).any() and (g.pred < 0).any() else np.nan)
+        rows.append({"horizon": h, "mean_ic": ic.mean(), "median_ic": ic.median(),
+                     "spread_bps": spread.mean(), "dates": int(ic.notna().sum())})
+    return pd.DataFrame(rows).set_index("horizon") if rows else pd.DataFrame()
+
+
+def alpha_sweep(panel, feature_cols, model, h, alphas, on_trial=None, **wf_kwargs):
+    rows = []
+    for alpha in alphas:
+        kwargs = dict(wf_kwargs)
+        if str(model).lower() == "ridge": kwargs["ridge_alpha"] = alpha
+        elif str(model).lower() == "lasso": kwargs["lasso_alpha"] = alpha
+        else: raise ValueError("Alpha sweep supports Ridge or Lasso only.")
+        result = walk_forward(panel, feature_cols, model, h, **kwargs)
+        metrics = pred_metrics(result["preds"], h)
+        if on_trial is not None:
+            on_trial(alpha, result)
+        nonzero = int((result["coefs"].abs() > 1e-10).sum(axis=1).mean()) if not result["coefs"].empty else 0
+        rows.append({"alpha": alpha, "mean_ic": metrics.get("mean_ic"),
+                     "spread_bps": metrics.get("spread_bps"), "n_nonzero": nonzero,
+                     "predictions": metrics.get("n", 0)})
+    return pd.DataFrame(rows)
 
 
 def quantile_returns(panel, preds, h):
@@ -329,141 +405,267 @@ def ols_diagnostics(panel, feature_cols, h):
     import statsmodels.api as sm
     from statsmodels.stats.stattools import jarque_bera, durbin_watson
     from statsmodels.tsa.stattools import acf
+    from statsmodels.stats.diagnostic import het_breuschpagan
+    from statsmodels.stats.diagnostic import acorr_ljungbox
     subset = panel.loc[panel.liquid].dropna(subset=list(feature_cols) + [f"target_{h}d"])
     if subset.empty:
         return {}
     scaler = StandardScaler(); X = scaler.fit_transform(subset[feature_cols].astype(float))
-    fit = sm.OLS(subset[f"target_{h}d"], sm.add_constant(X)).fit()
+    design = sm.add_constant(X)
+    fit = sm.OLS(subset[f"target_{h}d"], design).fit(cov_type="HC3")
     jb = jarque_bera(fit.resid)
+    bp = het_breuschpagan(fit.resid, design)
+    ljung_box = acorr_ljungbox(fit.resid, lags=list(range(1, 11)), return_df=True)
     return {"summary": fit.summary(), "r2": fit.rsquared, "f_pvalue": fit.f_pvalue,
             "nobs": int(fit.nobs), "jarque_bera": jb[0], "jb_pvalue": jb[1],
             "skew": jb[2], "kurtosis": jb[3], "durbin_watson": durbin_watson(fit.resid),
+            "bp_lm": bp[0], "bp_pvalue": bp[1], "bp_f": bp[2], "bp_f_pvalue": bp[3],
+            "ljung_box": ljung_box,
             "residuals": pd.Series(fit.resid), "acf": pd.Series(acf(fit.resid, nlags=10, fft=True), index=range(11)),
             "params": pd.Series(fit.params[1:], index=feature_cols),
             "tvalues": pd.Series(fit.tvalues[1:], index=feature_cols)}
 
 
-def _signal_weights(preds, mode, k):
-    grouped = preds.groupby(level="date")
+FMB_FEATURES = ["rsi", "bb_high", "bb_low", "atr", "macd", "return_1d", "return_5d",
+                "return_10d", "return_21d", "return_42d", "return_63d"]
+
+
+def fama_macbeth(panel, h, features=FMB_FEATURES, min_assets=22):
+    import statsmodels.api as sm
+    available = [c for c in features if c in panel]
+    rows = []
+    for date, frame in panel.groupby(level="date"):
+        data = frame.dropna(subset=available + [f"target_{h}d"])
+        if len(data) < min_assets:
+            continue
+        fit = sm.OLS(data[f"target_{h}d"], sm.add_constant(data[available])).fit()
+        rows.append(pd.Series(fit.params, name=date))
+    if not rows:
+        return pd.DataFrame(columns=["mean", "std", "t_stat", "p_value", "n_dates"])
+    coefs = pd.DataFrame(rows)
+    result = []
+    from scipy.stats import t as student_t
+    for feature in coefs.columns:
+        values = coefs[feature].dropna()
+        se = values.std(ddof=1) / np.sqrt(len(values)) if len(values) > 1 else np.nan
+        tstat = values.mean() / se if se and np.isfinite(se) else np.nan
+        result.append({"feature": feature, "mean": values.mean(), "std": values.std(ddof=1),
+                       "t_stat": tstat, "p_value": 2 * student_t.sf(abs(tstat), len(values)-1) if np.isfinite(tstat) else np.nan,
+                       "n_dates": len(values)})
+    return pd.DataFrame(result).set_index("feature")
+
+
+def target_weights(preds, k=5, mode="Long-only", min_positions=3, sign_filter=True,
+                   rebalance_every=5):
+    pred_dates = pd.DatetimeIndex(sorted(preds.index.get_level_values("date").unique()))
     weights = {}
-    for date, frame in grouped:
-        rank = frame.pred.sort_values(ascending=False, kind="stable")
-        symbols = list(rank.index.get_level_values("ticker"))
+    for date in pred_dates[::max(int(rebalance_every), 1)]:
+        frame = preds.xs(date, level="date").dropna(subset=["pred"]).sort_values("pred", ascending=False)
         if mode == "Long-only":
-            selected = symbols[:min(k, len(symbols))]
-            weights[date] = pd.Series(1 / len(selected), index=selected) if selected else pd.Series(dtype=float)
+            long_candidates = frame[frame.pred > 0] if sign_filter else frame
+            longs = long_candidates.head(k).index.tolist()
+            if len(longs) < min_positions:
+                weights[date] = pd.Series(dtype=float)
+                continue
+            weights[date] = pd.Series(1 / len(longs), index=longs)
         else:
-            count = min(k, len(symbols) // 2)
-            w = pd.Series(0.0, index=symbols)
-            if count:
-                w.loc[symbols[:count]] = 1 / (2 * count)
-                w.loc[symbols[-count:]] = -1 / (2 * count)
-            weights[date] = w[w != 0]
+            long_candidates = frame[frame.pred > 0] if sign_filter else frame
+            short_candidates = frame[frame.pred < 0] if sign_filter else frame
+            longs = long_candidates.head(k).index.tolist()
+            shorts = [t for t in short_candidates.tail(k).index.tolist() if t not in longs]
+            if len(longs) < min_positions or len(shorts) < min_positions:
+                weights[date] = pd.Series(dtype=float)
+                continue
+            w = pd.Series(1 / len(longs), index=longs)
+            w = pd.concat([w, pd.Series(-1 / len(shorts), index=shorts)])
+            weights[date] = w
     return weights
 
 
-def backtest(panel, preds, h, mode="Long-only", k=5, cost_bps=10, execution="Next-day open"):
-    """Rebalance every h sessions, apply trading costs, and mark NAV daily."""
-    price_col = "adj_open" if execution == "Next-day open" else "adj_close"
+def _execution_lag(execution):
+    return 0 if str(execution).lower().startswith("same") else 1
+
+
+def backtest(panel, preds, h=5, mode="Long-only", k=5, min_positions=3,
+             sign_filter=True, rebalance_every=5, execution="Next-day open",
+             commission_bps=10, slippage_bps=5, borrow_bps=0, capital=1_000_000):
+    """Daily event-driven accounting with execution, trading costs and borrow."""
+    price_col = "adj_close" if "close" in execution.lower() else "adj_open"
     px = panel[price_col].unstack("ticker").sort_index()
+    tv21 = panel["tv21"].unstack("ticker").reindex_like(px)
     sessions = px.index
-    signal_dates = pd.DatetimeIndex(sorted(preds.index.get_level_values("date").unique()))
-    rebalance = list(signal_dates[::max(int(h), 1)])
-    desired = _signal_weights(preds, mode, int(k))
-    schedule, prior = {}, pd.Series(dtype=float)
-    weights_out, periods = [], []
-    for signal_date in rebalance:
-        if signal_date not in desired or signal_date not in sessions:
+    signals = target_weights(preds, k, mode, min_positions, sign_filter, rebalance_every)
+    exec_schedule = {}
+    for signal_date, weights in signals.items():
+        if weights.empty or signal_date not in sessions:
             continue
-        entry_pos = sessions.get_loc(signal_date) + (1 if execution == "Next-day open" else 0)
-        if entry_pos >= len(sessions):
-            continue
-        entry = sessions[entry_pos]
-        w = desired[signal_date]
-        common = [t for t in w.index if t in px and pd.notna(px.loc[entry, t]) and px.loc[entry, t] != 0]
-        if not common:
-            continue
-        w = w.loc[common]
-        if mode == "Long-only":
-            w = w / w.sum()
-        turnover = (w.reindex(w.index.union(prior.index), fill_value=0) - prior.reindex(w.index.union(prior.index), fill_value=0)).abs().sum()
-        cost = float(cost_bps) / 10000 * turnover
-        schedule[entry] = (w, cost, signal_date, turnover)
-        weights_out.append(w.rename(signal_date))
-        prior = w
-    if len(schedule) < 2:
-        empty = pd.Series(dtype=float)
-        return {"gross": empty, "net": empty, "equity": empty, "gross_equity": empty,
-                "weights": pd.DataFrame(weights_out).fillna(0), "periods": pd.DataFrame(), "mode": mode}
-    # The final prediction has no observed exit signal. Drop that holding period.
-    terminal_entry = max(schedule)
-    schedule.pop(terminal_entry)
-    sessions = sessions[(sessions >= min(schedule)) & (sessions <= terminal_entry)]
-    px = px.loc[sessions]
-    equity, gross_equity = 1.0, 1.0
-    gross_rows, net_rows, periods = [], [], []
-    holdings = pd.Series(dtype=float)
-    active_period = None
-    for i, day in enumerate(sessions):
-        gross_ret = 0.0
-        if i and len(holdings):
-            prev = px.iloc[i - 1]
-            curr = px.iloc[i]
-            valid = holdings.index.intersection(curr.dropna().index).intersection(prev.dropna().index)
-            if len(valid):
-                gross_ret = float((holdings.loc[valid] * (curr.loc[valid] / prev.loc[valid] - 1)).sum())
-        before_net, before_gross = equity, gross_equity
-        equity *= max(1 + gross_ret, 0)
-        gross_equity *= max(1 + gross_ret, 0)
-        if day in schedule:
-            w, cost, signal_date, turnover = schedule[day]
-            if active_period is not None:
-                active_period["exit"] = day
-                active_period["gross_return"] = gross_equity / active_period.pop("_gross_start") - 1
-                active_period["net_return"] = equity / active_period.pop("_net_start") - 1
-                active_period["equity"] = equity
-                active_period.pop("_net_pre_cost", None)
-                active_period.pop("_gross_pre_entry", None)
-                periods.append(active_period)
-            before_cost = equity
-            equity *= max(1 - cost, 0)
-            active_period = {"signal": signal_date, "entry": day, "turnover": turnover, "cost": cost,
-                             "_gross_start": gross_equity, "_net_start": before_cost,
-                             "_net_pre_cost": before_cost, "_gross_pre_entry": before_gross}
-            holdings = w
-        gross_rows.append({"date": day, "return": gross_ret})
-        net_rows.append({"date": day, "return": equity / before_net - 1 if before_net else 0.0})
-    if active_period is not None:
-        active_period["exit"] = sessions[-1]
-        active_period["equity"] = equity
-        active_period["gross_return"] = gross_equity / active_period.pop("_gross_start") - 1
-        active_period["net_return"] = equity / active_period.pop("_net_pre_cost") - 1
-        active_period.pop("_net_start", None)
-        active_period.pop("_gross_pre_entry", None)
-        periods.append(active_period)
-    gross_s = pd.DataFrame(gross_rows).drop_duplicates("date", keep="last").set_index("date")["return"] if gross_rows else pd.Series(dtype=float)
-    net_s = pd.DataFrame(net_rows).drop_duplicates("date", keep="last").set_index("date")["return"] if net_rows else pd.Series(dtype=float)
-    return {"gross": gross_s, "net": net_s, "equity": (1 + net_s).cumprod(), "gross_equity": (1 + gross_s).cumprod(),
-            "weights": pd.DataFrame(weights_out).fillna(0), "periods": pd.DataFrame(periods), "mode": mode}
+        i = sessions.get_loc(signal_date) + _execution_lag(execution)
+        if i < len(sessions):
+            exec_schedule[sessions[i]] = (signal_date, weights)
+    if not exec_schedule:
+        return {"returns": pd.Series(dtype=float), "returns_gross": pd.Series(dtype=float), "equity": pd.Series(dtype=float),
+                "equity_gross": pd.Series(dtype=float), "exposure": pd.DataFrame(),
+                "trades": pd.DataFrame(), "periods": pd.DataFrame(), "weights": pd.DataFrame(),
+                "turnover": pd.Series(dtype=float), "mode": mode}
+
+    def simulate(with_costs):
+        cash, positions, last_px = float(capital), {}, {}
+        previous_equity = float(capital)
+        snapshots, trades, periods, turnover_rows = [], [], [], []
+        current_period = None
+        for d_i, day in enumerate(sessions[sessions >= min(exec_schedule)]):
+            prices = px.loc[day]
+            for ticker in list(positions):
+                p = prices.get(ticker, np.nan)
+                if pd.notna(p) and p > 0 and last_px.get(ticker, 0) > 0:
+                    positions[ticker] *= p / last_px[ticker]
+                    last_px[ticker] = p
+            short_value = sum(-v for v in positions.values() if v < 0)
+            borrow = short_value * borrow_bps / 10000 / 252 if with_costs and d_i else 0.0
+            cash -= borrow
+            equity_before = cash + sum(positions.values())
+            turnover = 0.0
+            if day in exec_schedule:
+                signal_date, weights = exec_schedule[day]
+                prior_period = current_period
+                if prior_period is not None:
+                    prior_period["exit_date"] = day
+                    periods.append(prior_period)
+                trade_rows = []
+                desired_names = set(positions) | set(weights.index)
+                fillable = [ticker for ticker in desired_names
+                            if pd.notna(prices.get(ticker, np.nan)) and prices.get(ticker, 0) > 0]
+                scale = 1.0
+                fee_rate = (commission_bps + slippage_bps) / 10000 if with_costs else 0.0
+                # Reserve long-only transaction costs inside equity so cash does
+                # not become negative from an otherwise fully-invested target.
+                if mode == "Long-only" and fillable and all(float(v) >= 0 for v in weights):
+                    def projected_cash(factor):
+                        change = sum(factor * float(weights.get(t, 0.0)) * equity_before - positions.get(t, 0.0)
+                                     for t in fillable)
+                        fees = fee_rate * sum(abs(factor * float(weights.get(t, 0.0)) * equity_before - positions.get(t, 0.0))
+                                              for t in fillable)
+                        return cash - change - fees
+                    if projected_cash(scale) < 0:
+                        low, high = 0.0, 1.0
+                        for _ in range(50):
+                            mid = (low + high) / 2
+                            if projected_cash(mid) >= 0: low = mid
+                            else: high = mid
+                        scale = low
+                for ticker in sorted(desired_names):
+                    p = prices.get(ticker, np.nan)
+                    if pd.isna(p) or p <= 0:
+                        continue
+                    desired = float(weights.get(ticker, 0.0)) * equity_before * scale
+                    old = positions.get(ticker, 0.0)
+                    trade = desired - old
+                    if abs(trade) < 1e-12:
+                        continue
+                    tv = tv21.loc[signal_date, ticker] if signal_date in tv21.index and ticker in tv21 else np.nan
+                    participation = abs(trade) / tv if pd.notna(tv) and tv > 0 else np.nan
+                    cost = abs(trade) * (commission_bps + slippage_bps) / 10000 if with_costs else 0.0
+                    cash -= trade + cost
+                    positions[ticker] = desired
+                    last_px[ticker] = p
+                    trade_rows.append({"date": day, "signal_date": signal_date, "ticker": ticker,
+                                       "trade_value": trade, "cost": cost, "participation": participation})
+                trades.extend(trade_rows)
+                turnover = sum(abs(r["trade_value"]) for r in trade_rows) / max(abs(equity_before), 1e-12)
+                current_period = {"signal_date": signal_date, "exec_date": day,
+                                  "longs": [t for t, v in weights.items() if v > 0],
+                                  "shorts": [t for t, v in weights.items() if v < 0], "turnover": turnover}
+            long_value = sum(v for v in positions.values() if v > 0)
+            short_value = sum(-v for v in positions.values() if v < 0)
+            equity = cash + sum(positions.values())
+            snapshots.append({"date": day, "equity": equity, "cash": cash,
+                              "long_value": long_value, "short_value": short_value,
+                              "gross": long_value + short_value,
+                              "net": long_value - short_value,
+                              "n_long": sum(v > 0 for v in positions.values()),
+                              "n_short": sum(v < 0 for v in positions.values()),
+                              "return": equity / previous_equity - 1 if previous_equity else 0.0,
+                              "borrow_cost": borrow})
+            turnover_rows.append({"date": day, "turnover": turnover})
+            previous_equity = equity
+        if current_period is not None:
+            current_period["exit_date"] = sessions[-1]
+            periods.append(current_period)
+        df = pd.DataFrame(snapshots).set_index("date")
+        return df, pd.DataFrame(trades), pd.DataFrame(periods), pd.DataFrame(turnover_rows).set_index("date")["turnover"]
+
+    net_df, trades, periods, turnover = simulate(True)
+    gross_df, _, _, _ = simulate(False)
+    return {"returns": net_df["return"], "returns_gross": gross_df["return"],
+            "equity": net_df["equity"],
+            "equity_gross": gross_df["equity"], "exposure": net_df,
+            "trades": trades, "periods": periods, "weights": pd.DataFrame(signals).T.fillna(0),
+            "turnover": turnover, "mode": mode}
 
 
-def benchmarks(panel, preds, h, execution="Next-day open", start=None, end=None, nsei=None):
-    pxcol = "adj_open" if execution == "Next-day open" else "adj_close"
-    price = panel[pxcol].unstack("ticker").sort_index()
+def vectorized_backtest(panel, weights, execution="Next-day open", capital=1_000_000):
+    """Zero-cost price-matrix cross-check for the event-driven target weights."""
+    price_col = "adj_close" if "close" in execution.lower() else "adj_open"
+    px = panel[price_col].unstack("ticker").sort_index()
+    signals = pd.DataFrame(weights).T.sort_index()
+    sessions = px.index
+    lag = _execution_lag(execution)
+    events = {}
+    for signal_date, row in signals.iterrows():
+        if signal_date not in sessions or row.abs().sum() == 0:
+            continue
+        i = sessions.get_loc(signal_date) + lag
+        if i < len(sessions): events[sessions[i]] = row.dropna()
+    cash, values, held, last = float(capital), [], {}, {}
+    for day in sessions[sessions >= min(events)] if events else []:
+        prices = px.loc[day]
+        for ticker in list(held):
+            p, p0 = prices.get(ticker, np.nan), last.get(ticker, np.nan)
+            if pd.notna(p) and pd.notna(p0) and p0 > 0:
+                held[ticker] *= p / p0
+                last[ticker] = p
+        equity = cash + sum(held.values())
+        if day in events:
+            w = events[day]
+            desired = {t: float(weight) * equity for t, weight in w.items() if pd.notna(prices.get(t, np.nan))}
+            for ticker in set(held) | set(desired):
+                p = prices.get(ticker, np.nan)
+                if pd.isna(p) or p <= 0:
+                    continue
+                trade = desired.get(ticker, 0.0) - held.get(ticker, 0.0)
+                cash -= trade
+                if ticker in desired:
+                    held[ticker] = desired[ticker]
+                    last[ticker] = p
+                else:
+                    held.pop(ticker, None)
+                    last.pop(ticker, None)
+            equity = cash + sum(held.values())
+        values.append((day, equity))
+    return pd.Series(dict(values), name="equity", dtype=float)
+
+
+def benchmarks(panel, preds, rebalance_every=5, execution="Next-day open", capital=1_000_000, nsei=None):
     dates = pd.DatetimeIndex(sorted(preds.index.get_level_values("date").unique()))
-    if start is not None: dates = dates[dates >= pd.Timestamp(start)]
-    if end is not None: dates = dates[dates <= pd.Timestamp(end)]
-    universe = panel.loc[panel.index.get_level_values("date").isin(dates)].groupby(level="date").size()
-    selected = dates[::max(int(h), 1)]
-    returns = []
-    for i, entry in enumerate(selected[:-1]):
-        exit_date = selected[i + 1]
-        tickers = panel.loc[entry].index if entry in panel.index.get_level_values("date") else []
-        available = [t for t in tickers if t in price and pd.notna(price.loc[entry, t]) and pd.notna(price.loc[exit_date, t])]
-        if available:
-            returns.append((exit_date, (price.loc[exit_date, available] / price.loc[entry, available] - 1).mean()))
-    eq = pd.Series(dict(returns), dtype=float).sort_index()
-    return {"equal_weight": eq, "nifty": nsei if nsei is not None else pd.Series(dtype=float), "universe_size": universe}
+    liquid = panel[panel["liquid"]] if "liquid" in panel else panel
+    weights = {}
+    for signal_date in dates[::max(int(rebalance_every), 1)]:
+        if signal_date not in liquid.index.get_level_values("date"):
+            continue
+        names = liquid.xs(signal_date, level="date").index.tolist()
+        if names:
+            weights[signal_date] = pd.Series(1 / len(names), index=names)
+    ew_equity = vectorized_backtest(panel, weights, execution, capital)
+    ew_returns = ew_equity.pct_change().fillna(0).rename("Equal-weight universe")
+    nifty_returns = pd.Series(dtype=float) if nsei is None else pd.Series(nsei).dropna()
+    if not nifty_returns.empty:
+        nifty_returns = nifty_returns.reindex(ew_equity.index).fillna(0)
+        nifty_returns.iloc[0] = 0.0
+    return {"equal_weight": ew_returns,
+            "equal_weight_equity": (1 + ew_returns).cumprod() * capital,
+            "nifty": nifty_returns,
+            "nifty_equity": (1 + nifty_returns).cumprod() * capital if len(nifty_returns) else pd.Series(dtype=float),
+            "universe_size": liquid.groupby(level="date").size()}
 
 
 def perf_stats(daily_returns, rf=0.0, bench_returns=None):
@@ -480,4 +682,65 @@ def perf_stats(daily_returns, rf=0.0, bench_returns=None):
             "Sortino": ((r.mean() - rf / 252) / np.sqrt(np.mean(downside ** 2)) * np.sqrt(252)) if np.mean(downside ** 2) else np.nan,
             "Max drawdown": dd.min(), "Calmar": cagr / abs(dd.min()) if dd.min() else np.nan,
             "Win rate": (r > 0).mean(), "Observations": len(r),
-            "Information ratio": active.mean() / active.std() * np.sqrt(252) if active is not None and active.std() else np.nan}
+            "Information ratio": active.mean() / active.std() * np.sqrt(252) if active is not None and active.std() else np.nan,
+            "Annualized active return": active.mean() * 252 if active is not None else np.nan}
+
+
+def drawdown_table(equity, top=5):
+    e = pd.Series(equity).dropna()
+    if e.empty:
+        return pd.DataFrame(columns=["start", "trough", "recovery", "drawdown", "days"])
+    dd = e / e.cummax() - 1
+    below = dd < 0
+    group = (below != below.shift(fill_value=False)).cumsum()
+    rows = []
+    for _, segment in dd[below].groupby(group[below]):
+        start, trough = segment.index[0], segment.idxmin()
+        endpos = e.index.get_loc(segment.index[-1])
+        peak = e.loc[:start].max()
+        rec = e.index[(e.index > segment.index[-1]) & (e >= peak)]
+        rows.append({"start": start, "trough": trough, "recovery": rec[0] if len(rec) else pd.NaT,
+                     "drawdown": segment.min(), "days": endpos - e.index.get_loc(start) + 1})
+    return pd.DataFrame(rows).sort_values("drawdown").head(top).reset_index(drop=True) if rows else pd.DataFrame()
+
+
+def subperiod_stats(returns, nsei_close, rf=0.0):
+    r = pd.Series(returns).dropna()
+    bench = pd.Series(nsei_close).dropna()
+    if r.empty:
+        return pd.DataFrame(), pd.DataFrame()
+    def summarize(series):
+        return perf_stats(series, rf)
+    yearly = pd.DataFrame({str(year): summarize(group) for year, group in r.groupby(r.index.year)}).T
+    vol = bench.pct_change().rolling(63, min_periods=42).std() * np.sqrt(252)
+    percentile = vol.rank(pct=True) * 100
+    aligned = r.to_frame("return").join(percentile.rename("vol_percentile"), how="inner")
+    aligned["regime"] = pd.cut(aligned.vol_percentile, [0, 33.333, 66.667, 100.001],
+                               labels=["Low volatility", "Medium volatility", "High volatility"], include_lowest=True)
+    regimes = pd.DataFrame({str(regime): summarize(group["return"]) for regime, group in aligned.groupby("regime", observed=False)}).T
+    return yearly, regimes
+
+
+def deflated_sharpe(returns, n_trials, trial_sharpes=None, rf=0.0):
+    from scipy.stats import kurtosis, norm, skew
+    r = pd.Series(returns).dropna().astype(float) - rf / 252
+    n = len(r)
+    if n < 30:
+        return {"dsr": np.nan, "sr_daily": np.nan, "sr0_annual": np.nan, "n_trials": n_trials,
+                "n_days": n, "message": "Not enough daily observations for DSR (minimum 30)."}
+    sr = r.mean() / r.std(ddof=1) if r.std(ddof=1) else 0.0
+    g3 = skew(r, bias=False)
+    g4 = kurtosis(r, fisher=False, bias=False)
+    n_trials = max(int(n_trials), 1)
+    if n_trials < 2:
+        sr0 = 0.0
+    else:
+        sharpes = pd.Series(trial_sharpes, dtype=float).dropna() if trial_sharpes is not None else pd.Series(dtype=float)
+        variance = sharpes.var(ddof=1) if len(sharpes) >= 2 else 1 / max(n - 1, 1)
+        gamma = 0.5772156649
+        z = (1 - gamma) * norm.ppf(1 - 1 / n_trials) + gamma * norm.ppf(1 - 1 / (n_trials * np.e))
+        sr0 = np.sqrt(max(variance, 0)) * z
+    denom = 1 - g3 * sr + (g4 - 1) / 4 * sr ** 2
+    dsr = norm.cdf((sr - sr0) * np.sqrt(n - 1) / np.sqrt(denom)) if denom > 0 else np.nan
+    return {"dsr": dsr, "sr_daily": sr, "sr0_annual": sr0 * np.sqrt(252),
+            "n_trials": n_trials, "n_days": n, "skew": g3, "kurtosis": g4}
