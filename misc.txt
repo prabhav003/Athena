@@ -74,3 +74,654 @@ D. Strategies based on price and return predictions:
     In reinforcement learning, the agent learns through interaction with an environment and feedback in the form of rewards.
     Q-learning and Deep Reinforcement Learning
 
+
+
+
+
+
+
+1. Company identification and basic information
+These columns identify each company.
+Column name	Description
+company_id	Unique company identifier
+ticker	Stock ticker, e.g. RELIANCE
+company_name	Company name
+sector	Industry sector
+industry	Specific industry
+isin	International Securities Identification Number
+exchange	NSE or BSE
+index_membership	Nifty 50 membership
+listing_date	Date of stock listing
+market_cap	Market capitalization
+free_float_market_cap	Publicly tradable market capitalization
+shares_outstanding	Total outstanding shares
+promoter_holding_pct	Promoter ownership percentage
+institutional_holding_pct	Institutional ownership percentage
+foreign_institutional_holding_pct	FII ownership
+domestic_institutional_holding_pct	DII ownership
+
+
+
+
+
+2. Stock market data
+This is the basic data required for almost every stock prediction model.
+Column name	Description
+date	Trading date
+open	Opening price
+high	Highest price
+low	Lowest price
+close	Closing price
+adjusted_close	Corporate-action-adjusted closing price
+volume	Number of shares traded
+turnover	Total traded value
+vwap	Volume-weighted average price
+trade_count	Number of transactions
+delivery_quantity	Shares delivered
+delivery_percentage	Delivery quantity as percentage of traded volume
+upper_circuit_price	Upper price limit
+lower_circuit_price	Lower price limit
+bid_price	Best available buying price
+ask_price	Best available selling price
+bid_quantity	Quantity available at best bid
+ask_quantity	Quantity available at best ask
+bid_ask_spread	Difference between ask and bid
+
+
+
+
+3. Technical indicators and derived price features
+These are not necessarily collected directly. Most are calculated using historical prices and volumes.
+Column name	Description
+return_1d	One-day percentage return
+return_5d	Five-day return
+return_10d	Ten-day return
+return_20d	Twenty-day return
+return_60d	Sixty-day return
+return_120d	120-day return
+return_252d	Approximately one-year return
+log_return	Logarithmic return
+sma_5	Five-day simple moving average
+sma_10	Ten-day simple moving average
+sma_20	Twenty-day simple moving average
+sma_50	Fifty-day simple moving average
+sma_200	200-day simple moving average
+ema_10	Ten-day exponential moving average
+ema_20	Twenty-day exponential moving average
+ema_50	Fifty-day exponential moving average
+rsi_14	Relative Strength Index
+macd	Moving Average Convergence Divergence
+macd_signal	MACD signal line
+macd_histogram	MACD histogram
+bollinger_upper	Upper Bollinger Band
+bollinger_lower	Lower Bollinger Band
+atr_14	Average True Range
+volatility_10d	Ten-day return volatility
+volatility_20d	Twenty-day return volatility
+volatility_60d	Sixty-day return volatility
+momentum_10d	Ten-day momentum
+momentum_20d	Twenty-day momentum
+momentum_60d	Sixty-day momentum
+volume_sma_20	Average trading volume over 20 days
+volume_ratio	Current volume relative to average volume
+price_gap	Opening gap relative to previous close
+distance_from_52w_high	Distance from 52-week high
+distance_from_52w_low	Distance from 52-week low
+
+
+
+
+
+4. Fundamental financial data
+This information tells us about the actual financial condition of a company.
+
+It comes primarily from quarterly and annual financial statements.
+    4.1 Income statement
+    Column name	Description
+    revenue	Total sales
+    revenue_growth	Revenue growth percentage
+    cost_of_goods_sold	Direct cost of producing goods
+    gross_profit	Revenue minus direct production costs
+    operating_expenses	Expenses from business operations
+    operating_income	Profit from operations
+    ebitda	Earnings before interest, taxes, depreciation and amortization
+    ebit	Earnings before interest and taxes
+    interest_expense	Interest paid on borrowings
+    profit_before_tax	Profit before taxes
+    income_tax	Taxes paid
+    net_income	Net profit
+    net_income_growth	Net profit growth
+    eps	Earnings per share
+    diluted_eps	Diluted earnings per share
+    dividend_per_share	Dividend per share
+
+    4.2 Balance sheet
+    Column name	Description
+    total_assets	Total company assets
+    current_assets	Assets expected to be converted into cash within a year
+    cash_and_equivalents	Cash and liquid investments
+    accounts_receivable	Money customers owe
+    inventory	Goods held by the company
+    fixed_assets	Long-term physical assets
+    total_liabilities	Total obligations
+    current_liabilities	Short-term obligations
+    long_term_debt	Long-term borrowings
+    short_term_debt	Short-term borrowings
+    accounts_payable	Money owed to suppliers
+    total_equity	Shareholders' equity
+    retained_earnings	Accumulated profits retained by the company
+    book_value	Net asset value attributable to shareholders
+
+    4.3 Cash flow statement
+    Column name	Description
+    operating_cash_flow	Cash generated through operations
+    investing_cash_flow	Cash used in or generated from investments
+    financing_cash_flow	Cash generated or used in financing
+    capital_expenditure	Spending on long-term assets
+    free_cash_flow	Cash remaining after capital expenditure
+    dividend_paid	Cash paid to shareholders
+    debt_issued	New debt raised
+    debt_repaid	Debt repaid
+    cash_change	Net change in cash
+
+    4.4 Financial ratios
+    These are generally calculated from the financial statements and market capitalization.
+    Column name	Description
+    pe_ratio	Price-to-earnings
+    forward_pe_ratio	Forward price-to-earnings
+    pb_ratio	Price-to-book
+    ps_ratio	Price-to-sales
+    ev_ebitda	Enterprise value to EBITDA
+    roe	Return on equity
+    roa	Return on assets
+    roce	Return on capital employed
+    gross_profit_margin	Gross profit as a percentage of revenue
+    operating_margin	Operating income as a percentage of revenue
+    net_profit_margin	Net income as a percentage of revenue
+    debt_to_equity	Debt relative to equity
+    current_ratio	Current assets divided by current liabilities
+    quick_ratio	Quick assets divided by current liabilities
+    interest_coverage_ratio	Ability to pay interest
+    asset_turnover	Revenue generated per unit of assets
+    dividend_yield	Dividend relative to stock price
+    payout_ratio	Percentage of earnings distributed as dividends
+
+
+
+
+
+5. Company announcements and corporate events
+Companies regularly announce events that can affect stock prices.
+
+These events can be useful inputs for ML models.
+Column name	Description
+event_id	Unique event identifier
+event_date	Date of event
+announcement_date	Date announcement was published
+event_type	Type of announcement
+event_category	Financial, operational, legal, management, etc.
+announcement_text	Full announcement
+dividend_announcement	Dividend declared
+bonus_issue_ratio	Bonus share ratio
+stock_split_ratio	Stock split ratio
+buyback_announcement	Whether buyback was announced
+merger_acquisition_flag	Merger or acquisition event
+management_change_flag	Management change
+ceo_change_flag	CEO change
+new_order_value	Value of newly received orders
+product_launch_flag	New product launch
+regulatory_action_flag	Regulatory action
+litigation_flag	Legal proceedings
+credit_rating_change	Credit rating upgrade or downgrade
+promoter_pledging_pct	Percentage of promoter holdings pledged
+insider_transaction_value	Reported insider transaction value
+
+
+
+
+
+6. Economic and macroeconomic data
+A company does not operate in isolation.
+
+Its performance is influenced by the economy, interest rates, inflation, currency movements and commodity prices.
+
+For example, rising crude oil prices can affect companies in the aviation, automobile and energy sectors differently.
+
+These columns help your model understand the broader economic environment.
+Column name	Description
+nifty50_close	Nifty 50 closing value
+nifty50_return	Nifty 50 daily return
+niftybank_return	Nifty Bank return
+sector_index_return	Relevant sector index return
+india_vix	Indian market volatility index
+usd_inr	USD/INR exchange rate
+eur_inr	EUR/INR exchange rate
+crude_oil_price	Crude oil price
+natural_gas_price	Natural gas price
+gold_price	Gold price
+silver_price	Silver price
+repo_rate	RBI repo rate
+reverse_repo_rate	RBI reverse repo rate
+government_bond_yield_10y	10-year government bond yield
+cpi_inflation	Consumer price inflation
+wpi_inflation	Wholesale price inflation
+gdp_growth	GDP growth
+industrial_production	Industrial production index
+manufacturing_pmi	Manufacturing PMI
+services_pmi	Services PMI
+unemployment_rate	Unemployment rate
+fii_net_investment	Net foreign institutional investment
+dii_net_investment	Net domestic institutional investment
+global_market_return	Relevant global market return
+rainfall	Rainfall measurement
+temperature	Temperature measurement
+
+
+
+7. Alternative data: Information generated by individuals
+This is the first of the three main alternative-data categories in Chapter 3.
+The idea is to collect information generated through people's online and offline activities.
+
+    7.1 Google search data
+    Imagine thousands of people suddenly start searching for "Reliance Jio plans".
+    This increase in searches might indicate growing interest in the company's services.
+    Possible columns:
+    Column name	Description
+    search_keyword	Search term
+    search_volume	Search interest
+    search_volume_change	Change in search interest
+    search_volume_growth	Percentage growth
+    search_region	Geographic region
+    search_date	Date
+    search_category	Category of search
+    related_query_count	Number of related queries
+    search_interest_index	Normalized search interest score
+
+    7.2 Social media data
+    This is useful for understanding investor and consumer opinions.
+    Possible sources include public posts, financial discussion forums and social networks.
+    Column name	Description
+    platform	Social media platform
+    ticker_mentions	Number of company mentions
+    post_count	Number of posts
+    unique_author_count	Number of distinct authors
+    positive_post_count	Positive posts
+    negative_post_count	Negative posts
+    neutral_post_count	Neutral posts
+    positive_sentiment_score	Positive sentiment score
+    negative_sentiment_score	Negative sentiment score
+    net_sentiment_score	Overall sentiment
+    engagement_count	Likes, shares and other interactions
+    share_count	Number of shares
+    comment_count	Number of comments
+    hashtag_count	Relevant hashtag frequency
+    sentiment_change	Change in sentiment
+    mention_growth	Growth in company mentions
+    influencer_mention_count	Mentions from influential accounts
+
+    7.3 Customer reviews and ratings
+    Suppose you want to understand whether customers are becoming happier or less satisfied with a company's products.
+    You can collect public reviews from relevant platforms.
+    Column name	Description
+    review_date	Review date
+    product_category	Product category
+    review_count	Number of reviews
+    average_rating	Average rating
+    positive_review_count	Positive reviews
+    negative_review_count	Negative reviews
+    neutral_review_count	Neutral reviews
+    review_sentiment_score	Sentiment derived from reviews
+    complaint_count	Number of complaints
+    quality_complaint_count	Product-quality complaints
+    service_complaint_count	Customer-service complaints
+    review_growth_rate	Growth in review volume
+
+    7.4 Search, website and application activity
+    Column name	Description
+    website_visits	Website visits
+    unique_website_visitors	Unique visitors
+    website_page_views	Total page views
+    average_session_duration	Average website session
+    bounce_rate	Percentage of visitors leaving quickly
+    app_downloads	Application downloads
+    active_app_users	Active users
+    app_uninstall_count	Uninstalls
+    app_rating	Application rating
+    app_review_count	Number of app reviews
+    web_traffic_growth	Traffic growth
+
+
+
+8. Alternative data: Information generated by business processes
+This is the second major category from Chapter 3.
+Remember, businesses generate data simply by conducting their normal activities.
+
+    8.1 Credit card and payment transaction data
+    This can help estimate how much customers are spending at a company or within an industry.
+    Column name	Description
+    transaction_date	Transaction date
+    transaction_count	Number of transactions
+    transaction_value	Total transaction value
+    average_transaction_value	Average spending per transaction
+    unique_customer_count	Number of unique customers
+    new_customer_count	New customers
+    repeat_customer_count	Repeat customers
+    customer_spending_growth	Growth in customer spending
+    refund_count	Number of refunds
+    refund_value	Total refund value
+    transaction_region	Geographic region
+    merchant_category	Merchant category
+    payment_method	Payment method
+
+    8.2 Point-of-sale and retail data
+    Point-of-sale (POS) systems record sales when a customer purchases something.
+    Column name	Description
+    store_id	Store identifier
+    store_location	Store location
+    sales_date	Sales date
+    units_sold	Number of products sold
+    total_sales	Total sales value
+    average_basket_value	Average purchase value
+    product_category	Product category
+    inventory_level	Available inventory
+    inventory_change	Change in inventory
+    stockout_count	Number of stockouts
+    return_quantity	Returned quantity
+    store_traffic	Number of store visitors
+    conversion_rate	Visitors who make purchases
+    same_store_sales_growth	Growth in sales at comparable stores
+
+    8.3 Supply-chain data
+    This is especially interesting for manufacturing companies.
+    Suppose you want to analyze Tata Motors.
+    Its business performance depends partly on:
+    - Availability of raw materials.
+    - Component suppliers.
+    - Manufacturing output.
+    - Vehicle deliveries.
+    - Inventory.
+    Possible columns:
+    Column name	Description
+    supplier_count	Number of suppliers
+    purchase_order_count	Number of purchase orders
+    purchase_order_value	Total purchase order value
+    supplier_delivery_delay	Supplier delivery delay
+    raw_material_cost	Raw material cost
+    inventory_turnover	Inventory turnover
+    production_volume	Number of units produced
+    capacity_utilization	Percentage of production capacity used
+    shipment_count	Number of shipments
+    shipment_volume	Total shipment volume
+    freight_cost	Transportation cost
+    delivery_delay_days	Average delivery delay
+    supplier_payment_delay	Delay in supplier payments
+
+    8.4 Company payment and credit information
+    Column name	Description
+    accounts_payable_days	Average time taken to pay suppliers
+    accounts_receivable_days	Average time taken to collect payments
+    payment_default_count	Number of payment defaults
+    late_payment_count	Number of delayed payments
+    credit_exposure	Credit exposure
+    credit_rating	Company credit rating
+    credit_rating_change	Change in credit rating
+    outstanding_debt	Outstanding debt
+    These are especially relevant for assessing a company's financial health.
+
+
+
+9. Alternative data: Sensor-generated information
+This is the third major category from Chapter 3.
+
+    9.1 Geolocation and foot traffic
+    These columns can help estimate activity at physical locations.
+    Column name	Description
+    location_id	Location identifier
+    latitude	Geographic latitude
+    longitude	Geographic longitude
+    visit_count	Number of visits
+    unique_visitor_count	Unique visitors
+    repeat_visit_count	Repeat visits
+    average_dwell_time	Average time spent at a location
+    foot_traffic_growth	Growth in foot traffic
+    store_visit_frequency	Frequency of visits
+    region	Geographic region
+    location_date	Date of observation
+
+    9.2 Satellite and aerial imagery data
+    These columns are particularly useful for agriculture, energy, mining, manufacturing and logistics.
+    Column name	Description
+    image_date	Date of image
+    image_location	Geographic location
+    image_source	Satellite or aerial source
+    construction_area	Estimated construction area
+    vegetation_index	Vegetation health indicator
+    crop_health_score	Estimated crop health
+    land_use_class	Land-use category
+    vehicle_count	Vehicles detected
+    ship_count	Ships detected
+    port_activity_score	Estimated port activity
+    warehouse_activity_score	Estimated warehouse activity
+    industrial_activity_score	Estimated industrial activity
+    storage_capacity_estimate	Estimated storage capacity
+    cloud_cover_percentage	Image cloud coverage
+
+    9.3 Weather and environmental data
+    Column name	Description
+    temperature	Temperature
+    rainfall	Rainfall
+    humidity	Humidity
+    wind_speed	Wind speed
+    weather_condition	Weather category
+    air_quality_index	Air quality index
+    pollution_level	Pollution level
+    flood_risk	Flood risk
+    drought_indicator	Drought indicator
+    extreme_weather_flag	Extreme weather occurrence
+For example, rainfall could be particularly relevant when analyzing agricultural companies, while temperature and weather conditions may influence energy consumption.
+
+The three alternative-data categories above follow the book's classification on pages 62–65. Machine Learning for Algorithmic Trading_ Predictive models -- Jansen, Stefan -- 2nd edition, Erscheinungsort nicht ermittelbar, 2020 -- Packt -- isbn13 9781839217715 -- 12c0a392eed61041356e7eb7791dc1d7 -- Anna’s Archive (1)(1).pdf
+
+10. News and textual data
+This is another important category for your project.
+
+Companies are constantly discussed in:
+- Newspapers.
+- Financial news websites.
+- Press releases.
+- Earnings calls.
+- Interviews.
+- Regulatory announcements.
+You can use Natural Language Processing (NLP) to convert this text into numerical information.
+    10.1 Financial news data
+    Column name	Description
+    article_id	Unique article identifier
+    company_ticker	Associated company
+    article_date	Date of article
+    published_timestamp	Publication time
+    news_source	News publisher
+    headline	Article headline
+    article_text	Full article text
+    news_category	Financial, regulatory, operational, etc.
+    positive_news_count	Positive news count
+    negative_news_count	Negative news count
+    neutral_news_count	Neutral news count
+    news_sentiment_score	Overall sentiment
+    news_volume	Number of news articles
+    news_volume_change	Change in news volume
+    event_importance_score	Estimated importance
+    topic_category	Main topic
+    company_mentioned_count	Number of company mentions
+    news_novelty_score	How different the information is from previous news
+
+    10.2 Earnings call transcripts
+    This is one of the practical examples in Chapter 3.
+    You collect conversations between company executives and financial analysts.
+    Column name	Description
+    transcript_id	Unique transcript ID
+    company_ticker	Company ticker
+    financial_year	Financial year
+    financial_quarter	Quarter
+    call_date	Earnings call date
+    speaker_name	Person speaking
+    speaker_type	Executive or analyst
+    statement_type	Prepared remarks or Q&A
+    statement_text	What the person said
+    statement_sentiment	Sentiment of statement
+    management_confidence_score	Estimated management confidence
+    uncertainty_score	Estimated uncertainty
+    forward_guidance_score	Forward-looking guidance indicator
+    risk_mention_count	Number of risk-related mentions
+    growth_mention_count	Number of growth-related mentions
+    cost_mention_count	Number of cost-related mentions
+    demand_mention_count	Number of demand-related mentions
+    analyst_question_count	Number of analyst questions
+    management_response_length	Length of management responses
+    A particularly interesting experiment would be to compare management sentiment across consecutive quarters.
+
+For example:
+- Q1: Management is optimistic about demand.
+- Q2: Management expresses concern about demand.
+- Q3: Management discusses declining orders.
+Could these changes help predict future financial performance?
+
+That is exactly the kind of question ML can investigate.
+
+The book's OpenTable experiment also extracts restaurant name, bookings, rating, reviews, price category, cuisine and location. Its earnings-call example records company metadata, participants and transcript content. Machine Learning for Algorithmic Trading_ Predictive models -- Jansen, Stefan -- 2nd edition, Erscheinungsort nicht ermittelbar, 2020 -- Packt -- isbn13 9781839217715 -- 12c0a392eed61041356e7eb7791dc1d7 -- Anna’s Archive (1)(1).pdf
+ Machine Learning for Algorithmic Trading_ Predictive models -- Jansen, Stefan -- 2nd edition, Erscheinungsort nicht ermittelbar, 2020 -- Packt -- isbn13 9781839217715 -- 12c0a392eed61041356e7eb7791dc1d7 -- Anna’s Archive (1)(1).pdf
+
+
+
+
+11. Industry and competitor data
+A company is influenced by what its competitors are doing.
+For example, when analyzing Maruti Suzuki, it may help to understand the broader automobile industry.
+You can construct a competitor dataset.
+Column name	Description
+competitor_ticker	Competitor's stock ticker
+competitor_market_share	Competitor's market share
+competitor_revenue	Competitor's revenue
+competitor_revenue_growth	Competitor's revenue growth
+competitor_profit_margin	Competitor's profit margin
+competitor_stock_return	Competitor's stock return
+competitor_market_cap	Competitor's market capitalization
+industry_sales_growth	Industry-wide sales growth
+industry_production_growth	Industry production growth
+industry_inventory	Industry inventory
+industry_demand_index	Estimated industry demand
+industry_sentiment_score	Industry news sentiment
+market_share_change	Change in company market share
+competitor_price_change	Competitor product-price change
+This allows your model to compare a company with its competitors rather than studying it in isolation.
+
+
+
+
+
+12. ESG and sustainability information
+This is an additional data category worth considering for a comprehensive system. It extends beyond the specific Chapter 3 examples.
+
+ESG stands for Environmental, Social and Governance.
+Column name	Description
+carbon_emissions	Company carbon emissions
+energy_consumption	Energy consumption
+renewable_energy_percentage	Renewable energy usage
+water_consumption	Water usage
+waste_generation	Waste generated
+employee_count	Number of employees
+employee_turnover_rate	Employee turnover
+workplace_incident_count	Workplace incidents
+board_independence_pct	Independent board membership
+board_size	Number of board members
+governance_score	Governance rating
+esg_score	Overall ESG rating
+environmental_score	Environmental rating
+social_score	Social rating
+governance_rating	Governance rating
+esg_controversy_count	Number of reported ESG controversies
+
+
+
+
+
+13. Data quality and source information
+This category is easy to overlook, but it is extremely important.
+Suppose you collect the closing price of Reliance from one source and its sentiment data from another.
+You need to know where each value came from, when it was collected and whether it is reliable.
+I recommend maintaining these columns across your datasets:
+Column name	Description
+record_id	Unique record identifier
+company_id	Company identifier
+ticker	Company ticker
+observation_date	Date the information describes
+published_at	When the information was published
+available_at	When the information became available to your system
+collected_at	When you collected it
+source_id	Data provider identifier
+source_name	Name of data provider
+source_url	Original source
+data_frequency	Daily, weekly, quarterly, etc.
+data_license	Permission or license information
+data_quality_score	Quality assessment
+missing_value_flag	Whether the value is missing
+revision_flag	Whether the observation was revised
+last_updated_at	Last update time
+Important: Keep observation_date, published_at and available_at separate. Financial information may describe an earlier period but become publicly available later.
+For ML trading, this distinction prevents look-ahead bias: your model must never use information before it was actually available.
+
+
+
+
+
+14. ML target and prediction columns
+These columns are slightly different from the previous ones.
+They represent what you want your ML model to predict.
+For example, you might want to predict the next five-day return of every Nifty 50 stock.
+Your target dataset might contain:
+Column name	Description
+forward_return_1d	Actual return over the next trading day
+forward_return_5d	Actual return over the next five trading days
+forward_return_10d	Actual return over the next ten trading days
+forward_return_20d	Actual return over the next twenty trading days
+future_volatility_5d	Realized volatility over the next five days
+future_volatility_20d	Realized volatility over the next twenty days
+future_max_drawdown	Maximum future portfolio or stock decline over a chosen horizon
+future_excess_return	Future return above the benchmark
+direction_1d	Whether the next day's return is positive or negative
+direction_5d	Whether the five-day return is positive or negative
+return_rank_5d	Stock's rank based on actual five-day return
+regime_label	Bull, bear, sideways or another defined market regime
+Keep these in a separate labels table.
+They are outcomes used during model training and evaluation. They must not be included as input features when making predictions at the start of their corresponding future period.
+
+
+
+
+15. Trading strategy and portfolio columns
+Finally, after predicting returns, you need to convert predictions into trading decisions.
+These columns can help record and evaluate that process.
+Column name	Description
+model_id	Model producing the prediction
+prediction_date	Date of prediction
+predicted_return	Expected return
+predicted_direction	Expected price direction
+predicted_risk	Predicted risk
+prediction_confidence	Model confidence or estimated uncertainty
+trading_signal	Buy, sell or hold
+target_weight	Desired portfolio allocation
+actual_weight	Actual portfolio allocation
+position_size	Number of shares held
+entry_price	Purchase price
+exit_price	Selling price
+entry_date	Entry date
+exit_date	Exit date
+transaction_cost	Trading costs
+slippage	Difference between expected and executed price
+realized_pnl	Actual profit or loss
+portfolio_return	Portfolio return
+benchmark_return	Benchmark return
+active_return	Portfolio return minus benchmark return
+tracking_error	Volatility of active returns
+information_ratio	Active return divided by tracking error
+sharpe_ratio	Risk-adjusted return measure
+maximum_drawdown	Largest peak-to-trough decline
