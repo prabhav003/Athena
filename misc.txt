@@ -1,0 +1,76 @@
+Alternative data is much broader and includes sources such as satellite images, credit card sales, sentiment analysis, mobile geolocation data, and website scraping, as well as the conversion of data generated in the ordinary course of business into valuable intelligence. It includes, in principle, any data source containing (potential) trading signals.
+
+gen 1: mean reversion
+
+gen 2: factors : value, momentum, size, quality
+    momentum portfolio
+
+gen 3: 
+- Machine learning.
+- Alternative data.
+- More powerful computing capabilities.
+
+    factors:
+    - Historical stock prices.
+    - Trading volume.
+    - Quarterly financial statements.
+    - News articles.
+    - Company reviews.
+    - Market sentiment.
+    - Economic indicators.
+
+competition and crowding can substantially reduce the excess returns from newly discovered anomalies.
+
+A. Trade execution algorithms:
+- TWAP (Time-Weighted Average Price): Divides orders according to time.
+- VWAP (Volume-Weighted Average Price): Executes orders according to market trading volume.
+
+B. Short term trading
+
+C. Behavioral strategies:
+    sniffing algorithms, which attempt to gain insights into other market participants' trading strategies.
+
+D. Strategies based on price and return predictions:
+    ML is particularly useful for identifying relationships between large amounts of financial data and future asset returns.
+
+
+1 Data mining – Finding useful information in data:
+    you don't know which features are useful for predicting returns.
+
+    A. Information theory:
+        how much useful information a feature contains about a target variable.
+
+    B. Unsupervised learning:
+        you have 50 stocks but don't know how they are related.
+
+    C. Model transparency:
+        Model transparency techniques help explain which features influenced the prediction.
+        SHAP (SHapley Additive exPlanations)
+
+2 Supervised learning – Creating alpha factors:
+    - One model predicts individual stock returns.
+    - Another predicts market conditions.
+    - Another estimates correlations between stocks.
+    - A portfolio-level model combines these predictions to construct a portfolio.
+
+3 Asset allocation – Deciding where to invest money:
+    using ML, particularly clustering and decision-tree-based methods, to identify risk structures and allocate capital.
+    One important technique is hierarchical risk parity.
+
+4 Testing trade ideas – Backtesting:
+    1. Train your model using historical data.
+    2. Generate predictions for a later period.
+    3. Simulate buying and selling according to those predictions.
+    4. Calculate returns and risk.
+    5. Compare the strategy against Nifty 50.
+
+    Look-ahead bias
+
+    Overfitting and multiple testing
+
+    Synthetic data: Generative Adversarial Networks (GANs)
+
+5 Reinforcement learning – Learning through rewards:
+    In reinforcement learning, the agent learns through interaction with an environment and feedback in the form of rewards.
+    Q-learning and Deep Reinforcement Learning
+
