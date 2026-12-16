@@ -725,3 +725,77 @@ tracking_error	Volatility of active returns
 information_ratio	Active return divided by tracking error
 sharpe_ratio	Risk-adjusted return measure
 maximum_drawdown	Largest peak-to-trough decline
+
+
+
+
+
+
+=======================================
+ALPHA FACTORS
+=======================================
+
+You want to identify which companies are likely to perform better in the future.
+You could look at different characteristics of each company:
+- Is its stock price increasing?
+- Is the company making good profits?
+- Does it have too much debt?
+- Is its stock relatively cheap?
+- Are analysts becoming more optimistic about it?
+- Is its business financially stable?
+
+Each of these characteristics can be converted into a numerical value. That numerical value is called a factor.
+
+An algorithm can use these characteristics to rank stocks or predict future returns.
+
+Momentum Factors:
+    Relative Strength Index (RSI)
+    Price Momentum
+    12-month Price Momentum Volume Adjustment
+    Price Acceleration
+    Percent Off 52-Week High
+
+Sentiment Factors – What do investors and analysts think?:
+    Earnings Estimates Count
+    N-Month Change in Recommendation
+    12-Month Change in Shares Outstanding
+    6-Month Change in Target Price
+    Net Earnings Revisions
+    Short Interest to Shares Outstanding
+
+Value Factors – Is the stock cheap or expensive?:
+    Cash Flow Yield
+    Free Cash Flow Yield
+    Cash Flow Return on Invested Capital (CFROIC)
+    Cash Flow to Total Assets
+    Free Cash Flow to Enterprise Value
+    EBITDA to Enterprise Value
+    Earnings Yield
+    Earnings Yield – 1-Year Forward
+    PEG Ratio
+    P/E 1-Year Forward Relative to the Sector
+    Sales Yield
+    Sales Yield Forward
+    Book Value Yield
+    Dividend Yield
+
+Volatility and Size Factors – How risky is the stock?
+    Size
+    Volatility
+
+Quality Factors – Is this a financially healthy company?:
+    Asset Turnover
+    Asset Turnover – 12-Month Change
+    Current Ratio
+    Interest Coverage
+    Leverage
+    Payout Ratio
+    Return on Equity (ROE)
+
+1. More factors do not necessarily mean a better model.
+2. Factors can behave differently in different market conditions.
+3. Avoid look-ahead bias.
+
+
+
+
